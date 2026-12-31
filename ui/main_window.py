@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (
 
 from core.backup import (
     atomic_write_text,
+    backup_root_for_dir,
     create_backup,
     list_backups,
     restore_backup,
@@ -133,9 +134,10 @@ class MainWindow(QMainWindow):
         launch_btn.clicked.connect(self._on_launch_profile)
         header.addWidget(launch_btn)
 
-        backups_btn = QPushButton("Backups")
-        backups_btn.clicked.connect(self._on_restore_backup)
-        header.addWidget(backups_btn)
+        self._backups_btn = QPushButton("Backups")
+        self._backups_btn.setToolTip("View, create, or restore config backups")
+        self._backups_btn.clicked.connect(self._on_restore_backup)
+        header.addWidget(self._backups_btn)
 
         copy_btn = QPushButton("Copy To...")
         copy_btn.clicked.connect(self._on_copy_to_profile)
@@ -538,7 +540,8 @@ class MainWindow(QMainWindow):
 
         self._load_profile(profile)
         self._set_status(
-            f"Saved {len(changes)} file(s) for {profile.name}. Restart Zen to apply.", 6000
+            f"Saved {len(changes)} file(s) for {profile.name} (backup saved in {backup_root_for_dir(profile.path)}).",
+            6000,
         )
 
     def _on_open_folder(self) -> None:
@@ -557,9 +560,28 @@ class MainWindow(QMainWindow):
         profile = self._current_profile
         if profile is None:
             return
+        backup_dir = backup_root_for_dir(profile.path)
+        config_files = (
+            profile.path / "user.js",
+            profile.path / "prefs.js",
+            profile.path / "chrome" / "userChrome.css",
+        )
         snapshots = list_backups(profile.path)
-        dialog = BackupRestoreDialog(snapshots, scope_label=profile.name, parent=self)
-        if dialog.exec() != dialog.DialogCode.Accepted or dialog.selected_snapshot is None:
+        dialog = BackupRestoreDialog(
+            snapshots,
+            scope_label=profile.name,
+            backup_dir=backup_dir,
+            on_create_backup=lambda: create_backup(profile.path, config_files),
+            on_list_backups=lambda: list_backups(profile.path),
+            parent=self,
+        )
+        accepted = dialog.exec() == dialog.DialogCode.Accepted
+        if not accepted or dialog.selected_snapshot is None:
+            if dialog.last_created_snapshot is not None:
+                self._set_status(
+                    f"Backup created at {backup_dir / dialog.last_created_snapshot.timestamp}.",
+                    6000,
+                )
             return
         now_running, now_pid = read_lock_status(profile.path)
         if now_running and snapshot_contains_file(dialog.selected_snapshot, "prefs.js"):

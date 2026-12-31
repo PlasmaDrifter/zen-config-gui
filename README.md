@@ -18,7 +18,7 @@ A PyQt6 desktop application for inspecting and editing Zen Browser `about:config
   - Library hover download popup toggle and compact horizontal `#zen-library-panel` controls (header, close button side `order: -1` / `order: 1`, donate button, visible tabs, labels, sprite size, `--fill` / `--stroke`).
   - Extra hide toggles: Space/workspace indicator, New Tab (`+`) button, workspace switcher, sidebar media player, and sleeping tab icon.
   - Automatically adopts existing unmarked rules into managed blocks without duplication while preserving unrelated custom CSS.
-- **Raw editors & diff confirmation**: Syntax-highlighted `user.js` and `chrome/userChrome.css` tabs, unified diff preview before every write, automatic timestamped backups under `$XDG_DATA_HOME/zen-config-gui/backups/`, atomic writes, and one-click restore.
+- **Raw editors & diff confirmation**: Syntax-highlighted `user.js` and `chrome/userChrome.css` tabs, unified diff preview before every write, manual **Create Backup Now** plus automatic timestamped backups under `$XDG_DATA_HOME/zen-config-gui/backups/` (shown in the Backups dialog with an Open Folder button), atomic writes, and one-click restore.
 - **Copy between profiles**: Copy managed `user.js` and/or `userChrome.css` settings to another profile with diff preview.
 - **`profiles.ini` manager**: View stale `[Install*]` defaults, set default profile (with optional live `[Install*]` updates), rename display names, repoint moved folders, and register transferred profile folders.
 

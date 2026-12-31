@@ -92,3 +92,36 @@ def test_main_window_loads_edits_and_builds_diffs(
     assert css_change.after.count(".tabbrowser-tab .tab-icon-image") == 1
 
     window.close()
+
+
+def test_backup_restore_dialog_manual_backup_and_location(tmp_path: Path) -> None:
+    from core.backup import backup_root_for_dir, create_backup, list_backups
+    from ui.diff_dialog import BackupRestoreDialog
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    user_js = profile / "user.js"
+    user_js.write_text('user_pref("a", 1);\n', encoding="utf-8")
+    data_dir = tmp_path / "data"
+    backup_dir = backup_root_for_dir(profile, data_dir=data_dir)
+
+    dlg = BackupRestoreDialog(
+        (),
+        scope_label="TestProfile",
+        backup_dir=backup_dir,
+        on_create_backup=lambda: create_backup(profile, [user_js], data_dir=data_dir),
+        on_list_backups=lambda: list_backups(profile, data_dir=data_dir),
+    )
+    assert dlg._list.count() == 0
+    assert dlg._ok_btn is not None and not dlg._ok_btn.isEnabled()
+    assert dlg._open_dir_btn is not None and not dlg._open_dir_btn.isEnabled()
+
+    dlg._create_backup()
+    assert dlg.last_created_snapshot is not None
+    assert dlg._list.count() == 1
+    assert dlg._ok_btn.isEnabled()
+    assert dlg._open_dir_btn.isEnabled()
+    assert backup_dir.is_dir()

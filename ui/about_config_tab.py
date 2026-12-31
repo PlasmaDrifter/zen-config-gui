@@ -197,7 +197,7 @@ class AboutConfigTab(QWidget):
 
             hdr = QHBoxLayout()
             title = QLabel(category)
-            title.setStyleSheet("font-size: 14px; font-weight: 600;")
+            title.setStyleSheet("font-size: 16px; font-weight: 600;")
             hdr.addWidget(title)
             hdr.addStretch(1)
             if category == "Memory & Cache":

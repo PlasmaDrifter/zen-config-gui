@@ -23,7 +23,13 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from core.backup import atomic_write_text, create_backup, list_backups, restore_backup
+from core.backup import (
+    atomic_write_text,
+    backup_root_for_dir,
+    create_backup,
+    list_backups,
+    restore_backup,
+)
 from core.diffing import build_file_change
 from core.models import ProfilesIniDocument, ProfileStatus
 from core.profiles import (
@@ -271,14 +277,22 @@ class ProfilesTab(QWidget):
     def _on_restore_backup(self) -> None:
         if self._doc is None:
             return
-        snapshots = list_backups(self._doc.zen_root)
-        dialog = BackupRestoreDialog(snapshots, scope_label="profiles.ini", parent=self)
+        zen_root = self._doc.zen_root
+        ini_path = self._doc.ini_path
+        backup_dir = backup_root_for_dir(zen_root)
+        snapshots = list_backups(zen_root)
+        dialog = BackupRestoreDialog(
+            snapshots,
+            scope_label="profiles.ini",
+            backup_dir=backup_dir,
+            on_create_backup=lambda: create_backup(zen_root, [ini_path]),
+            on_list_backups=lambda: list_backups(zen_root),
+            parent=self,
+        )
         if dialog.exec() != dialog.DialogCode.Accepted or dialog.selected_snapshot is None:
             return
         try:
-            restore_backup(
-                self._doc.zen_root, dialog.selected_snapshot, target_files=["profiles.ini"]
-            )
+            restore_backup(zen_root, dialog.selected_snapshot, target_files=["profiles.ini"])
         except (OSError, ValueError) as exc:
             QMessageBox.critical(self, "Restore Failed", str(exc))
             return

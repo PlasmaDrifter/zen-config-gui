@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from pathlib import Path
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor, QSyntaxHighlighter, QTextCharFormat, QTextDocument
+from PyQt6.QtCore import Qt, QUrl
+from PyQt6.QtGui import QColor, QDesktopServices, QSyntaxHighlighter, QTextCharFormat, QTextDocument
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPlainTextEdit,
+    QPushButton,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -113,31 +117,93 @@ class DiffPreviewDialog(QDialog):
 
 
 class BackupRestoreDialog(QDialog):
-    """Lists timestamped backup snapshots and lets the user select one to restore."""
+    """Lists timestamped backup snapshots, shows location, and supports manual backup/restore."""
 
     def __init__(
         self,
         snapshots: Sequence[BackupSnapshot],
         *,
         scope_label: str,
+        backup_dir: Path | None = None,
+        on_create_backup: Callable[[], BackupSnapshot | None] | None = None,
+        on_list_backups: Callable[[], Sequence[BackupSnapshot]] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"Backups - {scope_label}")
-        self.resize(560, 380)
+        self.resize(680, 440)
         self._snapshots = list(snapshots)
+        self._backup_dir = backup_dir
+        self._on_create_backup = on_create_backup
+        self._on_list_backups = on_list_backups
         self.selected_snapshot: BackupSnapshot | None = None
+        self.last_created_snapshot: BackupSnapshot | None = None
 
         layout = QVBoxLayout(self)
         intro = QLabel(
-            f"Select a backup snapshot for {scope_label}. Current files are backed up again before restoring."
+            f"Backups for {scope_label}. Select a snapshot to restore, or create a manual snapshot now. Current files are backed up again before restoring."
         )
         intro.setTextFormat(Qt.TextFormat.PlainText)
         intro.setWordWrap(True)
         intro.setObjectName("MutedLabel")
         layout.addWidget(intro)
 
+        if backup_dir is not None:
+            loc_card = QFrame()
+            loc_card.setObjectName("Card")
+            loc_layout = QHBoxLayout(loc_card)
+            loc_layout.setContentsMargins(10, 8, 10, 8)
+            loc_text_col = QVBoxLayout()
+            loc_text_col.setSpacing(2)
+            loc_heading = QLabel("Backup folder location:")
+            loc_heading.setObjectName("MutedLabel")
+            loc_text_col.addWidget(loc_heading)
+            loc_path = QLabel(str(backup_dir))
+            loc_path.setTextFormat(Qt.TextFormat.PlainText)
+            loc_path.setObjectName("KeyBadge")
+            loc_path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            loc_path.setWordWrap(True)
+            loc_text_col.addWidget(loc_path)
+            loc_layout.addLayout(loc_text_col, stretch=1)
+            self._open_dir_btn = QPushButton("Open Folder")
+            self._open_dir_btn.setEnabled(backup_dir.is_dir())
+            self._open_dir_btn.clicked.connect(self._open_backup_dir)
+            loc_layout.addWidget(self._open_dir_btn)
+            layout.addWidget(loc_card)
+        else:
+            self._open_dir_btn = None
+
         self._list = QListWidget()
+        layout.addWidget(self._list, stretch=1)
+
+        self._feedback_label = QLabel("")
+        self._feedback_label.setTextFormat(Qt.TextFormat.PlainText)
+        self._feedback_label.setObjectName("MutedLabel")
+        layout.addWidget(self._feedback_label)
+
+        action_row = QHBoxLayout()
+        if on_create_backup is not None:
+            create_btn = QPushButton("Create Backup Now")
+            create_btn.clicked.connect(self._create_backup)
+            action_row.addWidget(create_btn)
+        action_row.addStretch(1)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok
+        )
+        self._ok_btn = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        if self._ok_btn is not None:
+            self._ok_btn.setText("Restore Selected")
+            self._ok_btn.setObjectName("PrimaryButton")
+        buttons.accepted.connect(self._accept_selected)
+        buttons.rejected.connect(self.reject)
+        action_row.addWidget(buttons)
+        layout.addLayout(action_row)
+
+        self._populate_list()
+
+    def _populate_list(self) -> None:
+        self._list.clear()
         for snap in self._snapshots:
             files_text = ", ".join(snap.files)
             item = QListWidgetItem(f"{snap.timestamp}  |  {files_text}")
@@ -145,19 +211,33 @@ class BackupRestoreDialog(QDialog):
             self._list.addItem(item)
         if self._snapshots:
             self._list.setCurrentRow(0)
-        layout.addWidget(self._list, stretch=1)
+        if self._ok_btn is not None:
+            self._ok_btn.setEnabled(bool(self._snapshots))
+        if self._open_dir_btn is not None and self._backup_dir is not None:
+            self._open_dir_btn.setEnabled(self._backup_dir.is_dir())
 
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok
-        )
-        ok_btn = buttons.button(QDialogButtonBox.StandardButton.Ok)
-        if ok_btn is not None:
-            ok_btn.setText("Restore Selected")
-            ok_btn.setObjectName("PrimaryButton")
-            ok_btn.setEnabled(bool(self._snapshots))
-        buttons.accepted.connect(self._accept_selected)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+    def _create_backup(self) -> None:
+        if self._on_create_backup is None:
+            return
+        try:
+            snapshot = self._on_create_backup()
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Backup Failed", str(exc))
+            return
+        if snapshot is None:
+            self._feedback_label.setText("No config files exist yet to back up.")
+            return
+        self.last_created_snapshot = snapshot
+        if self._on_list_backups is not None:
+            self._snapshots = list(self._on_list_backups())
+        else:
+            self._snapshots.insert(0, snapshot)
+        self._populate_list()
+        self._feedback_label.setText(f"Created backup: {snapshot.timestamp}")
+
+    def _open_backup_dir(self) -> None:
+        if self._backup_dir is not None and self._backup_dir.is_dir():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self._backup_dir)))
 
     def _accept_selected(self) -> None:
         item = self._list.currentItem()

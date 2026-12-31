@@ -97,7 +97,7 @@ class UserChromeTab(QWidget):
         layout.setContentsMargins(14, 12, 14, 12)
         layout.setSpacing(8)
         lbl = QLabel(title)
-        lbl.setStyleSheet("font-size: 14px; font-weight: 600;")
+        lbl.setStyleSheet("font-size: 16px; font-weight: 600;")
         layout.addWidget(lbl)
         return frame, layout
 

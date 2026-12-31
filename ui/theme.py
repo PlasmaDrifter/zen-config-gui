@@ -44,21 +44,21 @@ def build_stylesheet() -> str:
     }}
     QWidget {{
         color: {t["text"]};
-        font-size: 13px;
+        font-size: 14px;
     }}
     QLabel#TitleLabel {{
         color: {t["text_bright"]};
-        font-size: 16px;
+        font-size: 17px;
         font-weight: 600;
     }}
     QLabel#MutedLabel {{
         color: {t["text_muted"]};
-        font-size: 12px;
+        font-size: 13px;
     }}
     QLabel#KeyBadge {{
         color: {t["text_muted"]};
         font-family: monospace;
-        font-size: 11px;
+        font-size: 13px;
     }}
     QFrame#Card {{
         background-color: {t["surface"]};
@@ -103,16 +103,16 @@ def build_stylesheet() -> str:
         color: {t["blue_soft_fg"]};
         border: 1px solid {t["blue_soft_border"]};
         border-radius: 8px;
-        padding: 1px 7px;
-        font-size: 11px;
+        padding: 2px 8px;
+        font-size: 12px;
     }}
     QLabel#PillDrift {{
         background-color: {t["red_soft_bg"]};
         color: {t["red_soft_fg"]};
         border: 1px solid {t["red_soft_border"]};
         border-radius: 8px;
-        padding: 1px 7px;
-        font-size: 11px;
+        padding: 2px 8px;
+        font-size: 12px;
     }}
     QPushButton {{
         background-color: {t["surface_alt"]};
@@ -174,7 +174,7 @@ def build_stylesheet() -> str:
         border-radius: 6px;
         color: {t["text"]};
         font-family: monospace;
-        font-size: 12px;
+        font-size: 14px;
     }}
     QTabWidget::pane {{
         border: 1px solid {t["border"]};
@@ -187,8 +187,10 @@ def build_stylesheet() -> str:
         border-bottom: none;
         border-top-left-radius: 6px;
         border-top-right-radius: 6px;
-        padding: 7px 14px;
+        padding: 8px 16px;
         margin-right: 3px;
+        font-size: 14px;
+        font-weight: 500;
         color: {t["text_muted"]};
     }}
     QTabBar::tab:selected {{
@@ -202,6 +204,7 @@ def build_stylesheet() -> str:
         border-radius: 6px;
         gridline-color: {t["border"]};
         alternate-background-color: #151518;
+        font-size: 14px;
     }}
     QHeaderView::section {{
         background-color: {t["surface_alt"]};
@@ -209,7 +212,8 @@ def build_stylesheet() -> str:
         border: none;
         border-bottom: 1px solid {t["border_strong"]};
         border-right: 1px solid {t["border"]};
-        padding: 6px 8px;
+        padding: 7px 9px;
+        font-size: 14px;
         font-weight: 600;
     }}
     QScrollArea {{
