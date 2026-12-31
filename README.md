@@ -1,0 +1,63 @@
+# Zen Config GUI
+
+A PyQt6 desktop application for inspecting and editing Zen Browser `about:config` preferences, `chrome/userChrome.css` customizations, and `profiles.ini` settings per profile.
+
+## Features
+
+- **Profile discovery & lock detection**: Automatically finds Zen roots (`~/.zen`, Flatpak paths, or a custom directory), detects active profile locks (`Running (PID ...)` vs `Stopped`), and warns before editing running profiles.
+- **Safe `about:config` editing (`user.js` + `prefs.js`)**:
+  - Writes durable overrides to `user.js` (safe even while Zen is running; takes effect after restart).
+  - Never modifies `prefs.js` while a profile is running. When stopped, optionally removes reset keys from `prefs.js` so resets cleanly revert to Zen defaults.
+  - Detects and deduplicates repeated `user_pref(...)` lines in `user.js` while preserving unmanaged comments and entries.
+  - Includes categorized controls for Stylesheets, Scrolling, Media & Icons, Layout & Borders, Compact Mode, and Memory & Cache (with one-click preset), plus a searchable All Preferences / Custom editor.
+- **Guided `userChrome.css` editing with safe rule adoption**:
+  - Toolbar button color (`#RRGGBB` + optional `toolbar button` selector).
+  - Settings dropdown icon picker generating properly escaped `url(file://...)` values (with Copy URL for Zen Mods and optional direct `#PanelUI-menu-button` CSS rule).
+  - Tab favicon size (with cross-tab hint for `browser.tabs.remoteSVGIconDecoding = false` when >= 24px).
+  - Top toolbar and window controls vertical offsets (`px`), essentials tab icon stack size, and compact tab strip vertical offset (`--zen-tabs-top-offset`).
+  - Library hover download popup toggle and compact horizontal `#zen-library-panel` controls (header, close button side `order: -1` / `order: 1`, donate button, visible tabs, labels, sprite size, `--fill` / `--stroke`).
+  - Extra hide toggles: Space/workspace indicator, New Tab (`+`) button, workspace switcher, sidebar media player, and sleeping tab icon.
+  - Automatically adopts existing unmarked rules into managed blocks without duplication while preserving unrelated custom CSS.
+- **Raw editors & diff confirmation**: Syntax-highlighted `user.js` and `chrome/userChrome.css` tabs, unified diff preview before every write, automatic timestamped backups under `$XDG_DATA_HOME/zen-config-gui/backups/`, atomic writes, and one-click restore.
+- **Copy between profiles**: Copy managed `user.js` and/or `userChrome.css` settings to another profile with diff preview.
+- **`profiles.ini` manager**: View stale `[Install*]` defaults, set default profile (with optional live `[Install*]` updates), rename display names, repoint moved folders, and register transferred profile folders.
+
+## Requirements
+
+- Python 3.11+
+- PyQt6 (`python3-pyqt6` on Fedora/Nobara, or `pip install PyQt6`)
+
+## Usage
+
+Run directly:
+
+```bash
+./zen-config-gui.sh
+```
+
+Or specify a custom Zen root or initial profile:
+
+```bash
+./zen-config-gui.sh --zen-dir ~/.zen --profile Main
+```
+
+Install menu entry, icon, CLI symlink (and optionally a Desktop shortcut):
+
+```bash
+./install.sh --desktop
+```
+
+Uninstall:
+
+```bash
+./uninstall.sh
+```
+
+## Development Checks
+
+```bash
+pytest --cov=core --cov-report=term-missing
+ruff check .
+ruff format --check .
+mypy core ui main.py
+```

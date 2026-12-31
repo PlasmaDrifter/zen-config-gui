@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Zen Config GUI
+Comment=Edit Zen Browser about:config preferences, userChrome.css rules, and profiles.ini
+Exec=sh -c "exec \\"\\$HOME/.local/bin/zen-config-gui\\""
+Icon=zen-config-gui
+Terminal=false
+Categories=Utility;
+Keywords=zen;browser;about:config;userChrome;css;profiles;
+StartupNotify=true
+StartupWMClass=zen-config-gui

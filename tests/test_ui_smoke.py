@@ -1,0 +1,94 @@
+"""Offscreen PyQt6 smoke tests exercising MainWindow without touching real ~/.zen."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pytest
+from PyQt6.QtWidgets import QApplication, QMessageBox
+
+from ui.main_window import MainWindow
+
+
+def _build_fixture_root(tmp_path: Path) -> Path:
+    zen_root = tmp_path / ".zen"
+    zen_root.mkdir()
+    p1 = zen_root / "abc.Main"
+    p1.mkdir()
+    (p1 / "chrome").mkdir()
+    (p1 / "user.js").write_text(
+        'user_pref("services.sync.engine.addons", false);\n'
+        'user_pref("services.sync.engine.addons", false);\n'
+        'user_pref("mousewheel.min_line_scroll_amount", 135);\n',
+        encoding="utf-8",
+    )
+    (p1 / "prefs.js").write_text(
+        'user_pref("mousewheel.min_line_scroll_amount", 135);\n'
+        'user_pref("zen.mediacontrols.enabled", true);\n',
+        encoding="utf-8",
+    )
+    (p1 / "chrome" / "userChrome.css").write_text(
+        ".tabbrowser-tab .tab-icon-image { width: 30px !important; height: 30px !important; }\n",
+        encoding="utf-8",
+    )
+
+    p2 = zen_root / "def.Second"
+    p2.mkdir()
+    (p2 / "prefs.js").write_text(
+        'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);\n',
+        encoding="utf-8",
+    )
+
+    (zen_root / "profiles.ini").write_text(
+        "[General]\nStartWithLastProfile=1\nVersion=2\n\n"
+        "[Profile0]\nName=Main\nIsRelative=1\nPath=abc.Main\nDefault=1\n\n"
+        "[Profile1]\nName=Second\nIsRelative=1\nPath=def.Second\n",
+        encoding="utf-8",
+    )
+    return zen_root
+
+
+def test_main_window_loads_edits_and_builds_diffs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Discard,
+    )
+
+    zen_root = _build_fixture_root(tmp_path)
+    window = MainWindow(initial_zen_dir=zen_root, initial_profile_name="Main")
+
+    about = window.about_tab()
+    chrome = window.chrome_tab()
+
+    assert about.stylesheets_enabled() is False
+    assert chrome.current_config().favicon_size_enabled is True
+    assert chrome.current_config().favicon_size_px == 30
+
+    # Stage about:config edits and verify diff builder picks up user.js + prefs.js reset.
+    about._dedup_cb.setChecked(True)
+    about.set_pref_value("toolkit.legacyUserProfileCustomizations.stylesheets", True)
+    about.reset_pref("zen.mediacontrols.enabled")
+    assert about.stylesheets_enabled() is True
+
+    changes = window._build_pending_changes()
+    labels = {c.label for c in changes}
+    assert "user.js" in labels
+    assert "prefs.js" in labels
+    assert "chrome/userChrome.css" in labels
+
+    user_js_change = next(c for c in changes if c.label == "user.js")
+    assert "toolkit.legacyUserProfileCustomizations.stylesheets" in user_js_change.after
+    assert user_js_change.after.count("services.sync.engine.addons") == 1
+
+    css_change = next(c for c in changes if c.label == "chrome/userChrome.css")
+    assert css_change.after.count(".tabbrowser-tab .tab-icon-image") == 1
+
+    window.close()
