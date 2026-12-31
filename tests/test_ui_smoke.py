@@ -157,11 +157,8 @@ def test_all_prefs_tab_truncates_huge_values_without_hanging(tmp_path: Path) -> 
     window.close()
 
 
-def test_visual_preview_and_pending_changes_sync(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_pending_changes_sync(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from ui.pending_changes_tab import build_pending_rows
-    from ui.visual_preview import PreviewState, VisualPreviewWidget
 
     app = QApplication.instance() or QApplication([])
     assert app is not None
@@ -188,25 +185,6 @@ def test_visual_preview_and_pending_changes_sync(
     assert window.pending_tab().row_count() >= 4
     assert "Pending Changes (" in window.current_tab_widget().tabText(2)
 
-    # Render both docked preview and pop-out dialog without errors.
-    window.open_popout_preview()
-    app.processEvents()
-    assert window._preview_dialog is not None
-    assert window._preview_dialog.isVisible()
-    pixmap = window.chrome_tab()._preview_widget.grab()
-    assert pixmap.width() > 0 and pixmap.height() > 0
-
-    standalone = VisualPreviewWidget()
-    standalone.set_state(
-        PreviewState(
-            css=window.chrome_tab().current_config(),
-            use_single_toolbar=True,
-            content_separation_px=0,
-            mediacontrols_enabled=False,
-        )
-    )
-    assert standalone.grab().width() > 0
-
     rows = build_pending_rows(
         baseline_prefs={"a": 1},
         pending_updates={"a": 2},
@@ -224,5 +202,4 @@ def test_visual_preview_and_pending_changes_sync(
     assert rows[2].setting == "Deduplicate repeated keys"
     assert rows[3].area == "userChrome.css (raw)"
 
-    window._preview_dialog.close()
     window.close()

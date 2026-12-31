@@ -35,14 +35,12 @@ from core.diffing import build_file_change
 from core.models import FileChange, PrefFileData, ProfilesIniDocument, ProfileStatus
 from core.prefs_store import load_pref_file, remove_keys_from_prefs_js, update_user_js
 from core.profiles import discover_zen_roots, launch_profile, parse_profiles_ini, read_lock_status
-from core.zen_mods import ZenModsSummary, load_zen_mods_summary
 from ui.about_config_tab import AboutConfigTab
 from ui.diff_dialog import BackupRestoreDialog, CopyProfileDialog, DiffPreviewDialog
 from ui.pending_changes_tab import PendingChangesTab, build_pending_rows
 from ui.profiles_tab import ProfilesTab
 from ui.raw_editor_tab import RawEditorTab
 from ui.user_chrome_tab import UserChromeTab
-from ui.visual_preview import PreviewState, VisualPreviewDialog
 
 APP_NAME = "Zen Config GUI"
 APP_VERSION = "v0.1.0"
@@ -60,8 +58,7 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
-        self.resize(1300, 860)
-        self._preview_dialog: VisualPreviewDialog | None = None
+        self.resize(1100, 780)
 
         self._zen_roots: list[Path] = list(discover_zen_roots())
         self._zen_root: Path | None = self._zen_roots[0] if self._zen_roots else None
@@ -81,7 +78,6 @@ class MainWindow(QMainWindow):
         self._ini_doc: ProfilesIniDocument | None = None
         self._current_profile: ProfileStatus | None = None
         self._user_js_data: PrefFileData | None = None
-        self._zen_mods = ZenModsSummary()
         self._pending_profile_switch = False
         self._initial_profile_name = initial_profile_name
 
@@ -168,7 +164,6 @@ class MainWindow(QMainWindow):
         self._chrome_tab.disable_remote_svg_requested.connect(
             lambda: self._about_tab.set_pref_value("browser.tabs.remoteSVGIconDecoding", False)
         )
-        self._chrome_tab.popout_preview_requested.connect(self.open_popout_preview)
         self._pending_tab.apply_requested.connect(self.apply_changes)
         self._pending_tab.revert_requested.connect(self.reload_current_profile)
         self._raw_tab.raw_state_changed.connect(self._on_state_changed)
@@ -334,16 +329,13 @@ class MainWindow(QMainWindow):
         prefs_js = load_pref_file(profile.path / "prefs.js")
         css_data = load_user_chrome(profile.path / "chrome" / "userChrome.css")
         self._user_js_data = user_js
-        prefs_merged = {k: e.value for k, e in prefs_js.as_map().items()}
-        prefs_merged.update({k: e.value for k, e in user_js.as_map().items()})
-        self._zen_mods = load_zen_mods_summary(profile.path, prefs_merged)
 
         self._about_tab.load_data(user_js, prefs_js, is_running=profile.is_running)
         self._chrome_tab.load_data(css_data)
         self._raw_tab.sync_previews(user_js.raw_text, css_data.raw_text, force=True)
         self._update_status_pill(profile)
         self._sync_cross_tab_hints()
-        self._sync_preview_and_pending()
+        self._sync_pending_changes()
         self._update_dirty_bar()
         self._set_status(f"Loaded profile {profile.name} ({profile.path})", 4000)
 
@@ -450,48 +442,7 @@ class MainWindow(QMainWindow):
             self._set_status(f"Invalid CSS value: {exc}", 5000)
             return css_data.raw_text
 
-    def _eff_int(self, key: str) -> int | None:
-        val = self._about_tab.effective_value(key)
-        return val if isinstance(val, int) and not isinstance(val, bool) else None
-
-    def _eff_bool(self, key: str) -> bool | None:
-        val = self._about_tab.effective_value(key)
-        return val if isinstance(val, bool) else None
-
-    def _build_preview_state(self) -> PreviewState:
-        sep = self._eff_int("zen.theme.content-element-separation")
-        edge_h = self._eff_int("zen.view.compact.outside-window-edge-offset.horizontal")
-        edge_v = self._eff_int("zen.view.compact.outside-window-edge-offset.vertical")
-        return PreviewState(
-            css=self._chrome_tab.current_config(),
-            use_single_toolbar=self._eff_bool("zen.view.use-single-toolbar") is True,
-            content_separation_px=sep if sep is not None else 8,
-            mediacontrols_enabled=self._eff_bool("zen.mediacontrols.enabled") is not False,
-            remote_svg_decoding=self._eff_bool("browser.tabs.remoteSVGIconDecoding"),
-            stylesheets_enabled=self._about_tab.stylesheets_enabled(),
-            compact_enabled=self._eff_bool("zen.view.compact.enable-at-startup") is True,
-            compact_hide_toolbar=self._eff_bool("zen.view.compact.hide-toolbar") is True,
-            compact_hide_tabbar=self._eff_bool("zen.view.compact.hide-tabbar") is not False,
-            compact_color_sidebar=self._eff_bool("zen.view.compact.color-sidebar") is not False,
-            compact_edge_h_px=edge_h if edge_h is not None else 0,
-            compact_edge_v_px=edge_v if edge_v is not None else 0,
-            scroll_min_line=self._eff_int("mousewheel.min_line_scroll_amount"),
-            scroll_multiplier_y=self._eff_int("mousewheel.default.delta_multiplier_y"),
-            disk_cache_enabled=self._eff_bool("browser.cache.disk.enable"),
-            memory_cache_enabled=self._eff_bool("browser.cache.memory.enable"),
-            sessionstore_interval_ms=self._eff_int("browser.sessionstore.interval"),
-            process_count_web_isolated=self._eff_int("dom.ipc.processCount.webIsolated"),
-            bfcache_pages=self._eff_int("browser.sessionhistory.max_total_viewers"),
-            max_history_entries=self._eff_int("browser.sessionhistory.max_entries"),
-            zen_mods=self._zen_mods,
-        )
-
-    def _sync_preview_and_pending(self) -> None:
-        state = self._build_preview_state()
-        self._chrome_tab.set_preview_state(state)
-        if self._preview_dialog is not None and self._preview_dialog.isVisible():
-            self._preview_dialog.set_state(state)
-
+    def _sync_pending_changes(self) -> None:
         css_data = self._chrome_tab.file_data()
         rows = build_pending_rows(
             baseline_prefs=self._about_tab.baseline_map(),
@@ -508,18 +459,9 @@ class MainWindow(QMainWindow):
         tab_label = f"Pending Changes ({len(rows)})" if rows else "Pending Changes"
         self._tabs.setTabText(self._pending_tab_index, tab_label)
 
-    def open_popout_preview(self) -> None:
-        """Open or focus the non-modal floating Visual Preview window."""
-        if self._preview_dialog is None:
-            self._preview_dialog = VisualPreviewDialog(parent=self)
-        self._preview_dialog.set_state(self._build_preview_state())
-        self._preview_dialog.show()
-        self._preview_dialog.raise_()
-        self._preview_dialog.activateWindow()
-
     def _on_state_changed(self) -> None:
         self._sync_cross_tab_hints()
-        self._sync_preview_and_pending()
+        self._sync_pending_changes()
         if self._current_profile is not None and self._user_js_data is not None:
             user_js_preview = (
                 self._raw_tab.user_js_text()

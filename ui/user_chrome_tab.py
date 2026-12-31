@@ -22,14 +22,12 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSpinBox,
-    QSplitter,
     QVBoxLayout,
     QWidget,
 )
 
 from core.css_catalog import SECTION_LABELS, format_file_css_url, validate_css_color
 from core.models import CloseSide, CssFileData, CssSectionConfig, LibraryTabsFilter
-from ui.visual_preview import PreviewState, VisualPreviewWidget
 
 
 class UserChromeTab(QWidget):
@@ -38,7 +36,6 @@ class UserChromeTab(QWidget):
     config_changed = pyqtSignal()
     enable_stylesheets_requested = pyqtSignal()
     disable_remote_svg_requested = pyqtSignal()
-    popout_preview_requested = pyqtSignal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -90,35 +87,7 @@ class UserChromeTab(QWidget):
         vbox.addStretch(1)
 
         scroll.setWidget(content)
-
-        self._preview_widget = VisualPreviewWidget(show_popout=True)
-        if self._preview_widget.popout_btn is not None:
-            self._preview_widget.popout_btn.clicked.connect(self.popout_preview_requested.emit)
-
-        toolbar_row = QHBoxLayout()
-        toolbar_row.addStretch(1)
-        self._toggle_preview_btn = QPushButton("Hide Preview")
-        self._toggle_preview_btn.setCheckable(True)
-        self._toggle_preview_btn.setChecked(True)
-        self._toggle_preview_btn.toggled.connect(self._on_toggle_preview)
-        toolbar_row.addWidget(self._toggle_preview_btn)
-        outer.addLayout(toolbar_row)
-
-        self._splitter = QSplitter(Qt.Orientation.Horizontal)
-        self._splitter.addWidget(scroll)
-        self._splitter.addWidget(self._preview_widget)
-        self._splitter.setStretchFactor(0, 3)
-        self._splitter.setStretchFactor(1, 2)
-        self._splitter.setSizes([700, 440])
-        outer.addWidget(self._splitter, stretch=1)
-
-    def _on_toggle_preview(self, visible: bool) -> None:
-        self._preview_widget.setVisible(visible)
-        self._toggle_preview_btn.setText("Hide Preview" if visible else "Show Preview")
-
-    def set_preview_state(self, state: PreviewState) -> None:
-        """Update the embedded live visual preview widget."""
-        self._preview_widget.set_state(state)
+        outer.addWidget(scroll, stretch=1)
 
     @staticmethod
     def _card(title: str) -> tuple[QFrame, QVBoxLayout]:
