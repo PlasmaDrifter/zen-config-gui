@@ -91,6 +91,7 @@ class DiffPreviewDialog(QDialog):
             )
             layout.addWidget(warn)
 
+        self._highlighters: list[_DiffHighlighter] = []
         tabs = QTabWidget()
         for change in changes:
             status_tag = "modified" if change.existed else "new file"
@@ -100,7 +101,7 @@ class DiffPreviewDialog(QDialog):
             view.setPlainText(change.diff_text or "(no textual diff)")
             doc = view.document()
             if doc is not None:
-                _DiffHighlighter(doc)
+                self._highlighters.append(_DiffHighlighter(doc))
             tabs.addTab(view, f"{change.label} ({status_tag})")
         layout.addWidget(tabs, stretch=1)
 

@@ -22,6 +22,23 @@ A PyQt6 desktop application for inspecting and editing Zen Browser `about:config
 - **Copy between profiles**: Copy managed `user.js` and/or `userChrome.css` settings to another profile with diff preview.
 - **`profiles.ini` manager**: View stale `[Install*]` defaults, set default profile (with optional live `[Install*]` updates), rename display names, repoint moved folders, and register transferred profile folders.
 
+## Screenshots
+
+### about:config (Guided Settings)
+![about:config Guided Settings](docs/screenshots/tab-about-config-guided.png)
+
+### about:config (All Preferences / Custom)
+![about:config All Preferences and Custom](docs/screenshots/tab-about-config-all.png)
+
+### userChrome.css
+![userChrome.css](docs/screenshots/tab-user-chrome.png)
+
+### Raw Files
+![Raw Files](docs/screenshots/tab-raw-files.png)
+
+### Profiles (profiles.ini)
+![Profiles manager](docs/screenshots/tab-profiles.png)
+
 ## Requirements
 
 - Python 3.11+

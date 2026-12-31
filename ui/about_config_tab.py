@@ -310,6 +310,9 @@ class AboutConfigTab(QWidget):
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        vheader = self._table.verticalHeader()
+        if vheader is not None:
+            vheader.setVisible(False)
         self._table.cellDoubleClicked.connect(lambda *_: self._on_edit_selected())
         header = self._table.horizontalHeader()
         if header is not None:

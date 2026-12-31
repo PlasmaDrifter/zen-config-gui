@@ -218,7 +218,20 @@ def build_stylesheet() -> str:
     }}
     QScrollArea {{
         border: none;
-        background-color: transparent;
+        background-color: {t["bg"]};
+    }}
+    QScrollArea > QWidget > QWidget {{
+        background-color: {t["bg"]};
+    }}
+    QTableCornerButton::section {{
+        background-color: {t["surface_alt"]};
+        border: none;
+        border-bottom: 1px solid {t["border_strong"]};
+        border-right: 1px solid {t["border"]};
+    }}
+    QTableWidget::item:selected {{
+        background-color: {t["accent_soft_bg"]};
+        color: {t["text_bright"]};
     }}
     QScrollBar:vertical {{
         background: {t["bg"]};

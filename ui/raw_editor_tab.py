@@ -95,12 +95,13 @@ class RawEditorTab(QWidget):
         banner_layout.addWidget(self._reset_btn)
         layout.addWidget(banner)
 
+        self._highlighters: list[_SimpleConfigHighlighter] = []
         tabs = QTabWidget()
         self._user_js_edit = QPlainTextEdit()
         self._user_js_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         js_doc = self._user_js_edit.document()
         if js_doc is not None:
-            _SimpleConfigHighlighter(js_doc, "js")
+            self._highlighters.append(_SimpleConfigHighlighter(js_doc, "js"))
         self._user_js_edit.textChanged.connect(self._on_user_js_edited)
         tabs.addTab(self._user_js_edit, "user.js")
 
@@ -108,7 +109,7 @@ class RawEditorTab(QWidget):
         self._css_edit.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         css_doc = self._css_edit.document()
         if css_doc is not None:
-            _SimpleConfigHighlighter(css_doc, "css")
+            self._highlighters.append(_SimpleConfigHighlighter(css_doc, "css"))
         self._css_edit.textChanged.connect(self._on_css_edited)
         tabs.addTab(self._css_edit, "chrome/userChrome.css")
 
