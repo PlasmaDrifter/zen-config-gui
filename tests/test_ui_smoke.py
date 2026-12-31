@@ -155,3 +155,74 @@ def test_all_prefs_tab_truncates_huge_values_without_hanging(tmp_path: Path) -> 
     assert len(found_val) <= 123
     assert about.effective_value("browser.uiCustomization.state") == huge
     window.close()
+
+
+def test_visual_preview_and_pending_changes_sync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ui.pending_changes_tab import build_pending_rows
+    from ui.visual_preview import PreviewState, VisualPreviewWidget
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Discard,
+    )
+
+    zen_root = _build_fixture_root(tmp_path)
+    window = MainWindow(initial_zen_dir=zen_root, initial_profile_name="Main")
+    window.show()
+    app.processEvents()
+
+    assert window.pending_tab().row_count() == 0
+    assert window.current_tab_widget().tabText(2) == "Pending Changes"
+
+    window.about_tab().set_pref_value("mousewheel.min_line_scroll_amount", 90)
+    window.about_tab().reset_pref("zen.mediacontrols.enabled")
+    window.chrome_tab()._tb_color_cb.setChecked(True)
+    window.chrome_tab()._lib_panel_cb.setChecked(True)
+    app.processEvents()
+
+    assert window.pending_tab().row_count() >= 4
+    assert "Pending Changes (" in window.current_tab_widget().tabText(2)
+
+    # Render both docked preview and pop-out dialog without errors.
+    window.open_popout_preview()
+    app.processEvents()
+    assert window._preview_dialog is not None
+    assert window._preview_dialog.isVisible()
+    pixmap = window.chrome_tab()._preview_widget.grab()
+    assert pixmap.width() > 0 and pixmap.height() > 0
+
+    standalone = VisualPreviewWidget()
+    standalone.set_state(
+        PreviewState(
+            css=window.chrome_tab().current_config(),
+            use_single_toolbar=True,
+            content_separation_px=0,
+            mediacontrols_enabled=False,
+        )
+    )
+    assert standalone.grab().width() > 0
+
+    rows = build_pending_rows(
+        baseline_prefs={"a": 1},
+        pending_updates={"a": 2},
+        pending_removals={"b"},
+        deduplicate_keys=("dup.key",),
+        clean_prefs_js=True,
+        raw_user_js_override=False,
+        css_before=None,
+        css_after=window.chrome_tab().current_config(),
+        raw_css_override=True,
+    )
+    assert len(rows) == 4
+    assert rows[0].before == "1" and rows[0].after == "2"
+    assert rows[1].area == "user.js + prefs.js"
+    assert rows[2].setting == "Deduplicate repeated keys"
+    assert rows[3].area == "userChrome.css (raw)"
+
+    window._preview_dialog.close()
+    window.close()

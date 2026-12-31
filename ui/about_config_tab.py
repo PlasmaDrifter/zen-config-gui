@@ -391,6 +391,10 @@ class AboutConfigTab(QWidget):
             return None
         if key in self._pending_updates:
             return self._pending_updates[key]
+        return self.baseline_value(key)
+
+    def baseline_value(self, key: str) -> PrefValue | None:
+        """Return the loaded on-disk value (user.js winning over prefs.js) without pending edits."""
         uj_entry = self._uj_map.get(key)
         if uj_entry is not None:
             return uj_entry.value
@@ -398,6 +402,19 @@ class AboutConfigTab(QWidget):
         if pj_entry is not None:
             return pj_entry.value
         return None
+
+    def baseline_map(self) -> dict[str, PrefValue]:
+        """Return combined loaded on-disk values for staged diff summaries."""
+        merged: dict[str, PrefValue] = {k: e.value for k, e in self._pj_map.items()}
+        for k, e in self._uj_map.items():
+            merged[k] = e.value
+        return merged
+
+    def duplicate_keys(self) -> tuple[str, ...]:
+        """Return duplicate keys detected in user.js when dedup is enabled."""
+        if self._user_js is not None and self._dedup_cb.isChecked():
+            return self._user_js.duplicates
+        return ()
 
     def stylesheets_enabled(self) -> bool:
         """Return True if toolkit.legacyUserProfileCustomizations.stylesheets resolves True."""
