@@ -35,6 +35,7 @@ from core.diffing import build_file_change
 from core.models import FileChange, PrefFileData, ProfilesIniDocument, ProfileStatus
 from core.prefs_store import load_pref_file, remove_keys_from_prefs_js, update_user_js
 from core.profiles import discover_zen_roots, launch_profile, parse_profiles_ini, read_lock_status
+from core.zen_mods import ZenModsSummary, load_zen_mods_summary
 from ui.about_config_tab import AboutConfigTab
 from ui.diff_dialog import BackupRestoreDialog, CopyProfileDialog, DiffPreviewDialog
 from ui.pending_changes_tab import PendingChangesTab, build_pending_rows
@@ -59,7 +60,7 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
-        self.resize(1240, 800)
+        self.resize(1300, 860)
         self._preview_dialog: VisualPreviewDialog | None = None
 
         self._zen_roots: list[Path] = list(discover_zen_roots())
@@ -80,6 +81,7 @@ class MainWindow(QMainWindow):
         self._ini_doc: ProfilesIniDocument | None = None
         self._current_profile: ProfileStatus | None = None
         self._user_js_data: PrefFileData | None = None
+        self._zen_mods = ZenModsSummary()
         self._pending_profile_switch = False
         self._initial_profile_name = initial_profile_name
 
@@ -332,6 +334,9 @@ class MainWindow(QMainWindow):
         prefs_js = load_pref_file(profile.path / "prefs.js")
         css_data = load_user_chrome(profile.path / "chrome" / "userChrome.css")
         self._user_js_data = user_js
+        prefs_merged = {k: e.value for k, e in prefs_js.as_map().items()}
+        prefs_merged.update({k: e.value for k, e in user_js.as_map().items()})
+        self._zen_mods = load_zen_mods_summary(profile.path, prefs_merged)
 
         self._about_tab.load_data(user_js, prefs_js, is_running=profile.is_running)
         self._chrome_tab.load_data(css_data)
@@ -445,17 +450,40 @@ class MainWindow(QMainWindow):
             self._set_status(f"Invalid CSS value: {exc}", 5000)
             return css_data.raw_text
 
+    def _eff_int(self, key: str) -> int | None:
+        val = self._about_tab.effective_value(key)
+        return val if isinstance(val, int) and not isinstance(val, bool) else None
+
+    def _eff_bool(self, key: str) -> bool | None:
+        val = self._about_tab.effective_value(key)
+        return val if isinstance(val, bool) else None
+
     def _build_preview_state(self) -> PreviewState:
-        single = self._about_tab.effective_value("zen.view.use-single-toolbar")
-        sep = self._about_tab.effective_value("zen.theme.content-element-separation")
-        media = self._about_tab.effective_value("zen.mediacontrols.enabled")
-        svg = self._about_tab.effective_value("browser.tabs.remoteSVGIconDecoding")
+        sep = self._eff_int("zen.theme.content-element-separation")
+        edge_h = self._eff_int("zen.view.compact.outside-window-edge-offset.horizontal")
+        edge_v = self._eff_int("zen.view.compact.outside-window-edge-offset.vertical")
         return PreviewState(
             css=self._chrome_tab.current_config(),
-            use_single_toolbar=single is True,
-            content_separation_px=sep if isinstance(sep, int) and not isinstance(sep, bool) else 8,
-            mediacontrols_enabled=media is not False,
-            remote_svg_decoding=svg if isinstance(svg, bool) else None,
+            use_single_toolbar=self._eff_bool("zen.view.use-single-toolbar") is True,
+            content_separation_px=sep if sep is not None else 8,
+            mediacontrols_enabled=self._eff_bool("zen.mediacontrols.enabled") is not False,
+            remote_svg_decoding=self._eff_bool("browser.tabs.remoteSVGIconDecoding"),
+            stylesheets_enabled=self._about_tab.stylesheets_enabled(),
+            compact_enabled=self._eff_bool("zen.view.compact.enable-at-startup") is True,
+            compact_hide_toolbar=self._eff_bool("zen.view.compact.hide-toolbar") is True,
+            compact_hide_tabbar=self._eff_bool("zen.view.compact.hide-tabbar") is not False,
+            compact_color_sidebar=self._eff_bool("zen.view.compact.color-sidebar") is not False,
+            compact_edge_h_px=edge_h if edge_h is not None else 0,
+            compact_edge_v_px=edge_v if edge_v is not None else 0,
+            scroll_min_line=self._eff_int("mousewheel.min_line_scroll_amount"),
+            scroll_multiplier_y=self._eff_int("mousewheel.default.delta_multiplier_y"),
+            disk_cache_enabled=self._eff_bool("browser.cache.disk.enable"),
+            memory_cache_enabled=self._eff_bool("browser.cache.memory.enable"),
+            sessionstore_interval_ms=self._eff_int("browser.sessionstore.interval"),
+            process_count_web_isolated=self._eff_int("dom.ipc.processCount.webIsolated"),
+            bfcache_pages=self._eff_int("browser.sessionhistory.max_total_viewers"),
+            max_history_entries=self._eff_int("browser.sessionhistory.max_entries"),
+            zen_mods=self._zen_mods,
         )
 
     def _sync_preview_and_pending(self) -> None:

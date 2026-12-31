@@ -1,4 +1,4 @@
-"""Schematic live PyQt6 visual preview for Zen Browser userChrome.css and layout tweaks."""
+"""Schematic live PyQt6 visual preview for Zen Browser userChrome.css, Compact Mode, and mods."""
 
 from __future__ import annotations
 
@@ -19,18 +19,35 @@ from PyQt6.QtWidgets import (
 
 from core.css_catalog import validate_css_color
 from core.models import CssSectionConfig
+from core.zen_mods import ZenModsSummary
 from ui.theme import THEME
 
 
 @dataclass(frozen=True)
 class PreviewState:
-    """Combined visual inputs from userChrome.css and layout-related about:config prefs."""
+    """Combined visual and numeric inputs from userChrome.css, about:config, and Zen Mods."""
 
     css: CssSectionConfig
     use_single_toolbar: bool = False
     content_separation_px: int = 8
     mediacontrols_enabled: bool = True
     remote_svg_decoding: bool | None = None
+    stylesheets_enabled: bool = True
+    compact_enabled: bool = False
+    compact_hide_toolbar: bool = False
+    compact_hide_tabbar: bool = True
+    compact_color_sidebar: bool = True
+    compact_edge_h_px: int = 0
+    compact_edge_v_px: int = 0
+    scroll_min_line: int | None = None
+    scroll_multiplier_y: int | None = None
+    disk_cache_enabled: bool | None = None
+    memory_cache_enabled: bool | None = None
+    sessionstore_interval_ms: int | None = None
+    process_count_web_isolated: int | None = None
+    bfcache_pages: int | None = None
+    max_history_entries: int | None = None
+    zen_mods: ZenModsSummary | None = None
 
 
 def _qcolor_from_css(value: str, fallback: str) -> QColor:
@@ -59,14 +76,29 @@ class _ZenMockupCanvas(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._state = PreviewState(css=CssSectionConfig())
+        self._simulate_hover = True
         self._cached_icon_path = ""
         self._cached_icon_pixmap: QPixmap | None = None
-        self.setMinimumSize(400, 340)
+        self.setMinimumSize(340, 180)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, False)
 
     def set_state(self, state: PreviewState) -> None:
         self._state = state
-        self._refresh_icon_cache(state.css.dropdown_icon_path)
+        icon_path = self._effective_menu_icon_path(state)
+        self._refresh_icon_cache(icon_path)
         self.update()
+
+    def set_simulate_hover(self, hovering: bool) -> None:
+        self._simulate_hover = hovering
+        self.update()
+
+    @staticmethod
+    def _effective_menu_icon_path(state: PreviewState) -> str:
+        if state.css.dropdown_icon_enabled and state.css.dropdown_icon_path.strip():
+            return state.css.dropdown_icon_path.strip()
+        if state.zen_mods is not None and state.zen_mods.custom_menubutton_path:
+            return state.zen_mods.custom_menubutton_path
+        return ""
 
     def _refresh_icon_cache(self, raw_path: str) -> None:
         cleaned = raw_path.strip()
@@ -89,13 +121,19 @@ class _ZenMockupCanvas(QWidget):
 
     def paintEvent(self, a0: object) -> None:
         painter = QPainter(self)
+        painter.setClipRect(self.rect())
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         w = float(self.width())
         h = float(self.height())
         outer = QRectF(4, 4, w - 8, h - 8)
         painter.setBrush(QColor("#111114"))
-        painter.setPen(QPen(QColor("#3a3a42"), 1.2))
+        border_pen = QPen(
+            QColor("#f76f53") if self._state.compact_enabled else QColor("#3a3a42"),
+            1.2,
+            Qt.PenStyle.DashLine if self._state.compact_enabled else Qt.PenStyle.SolidLine,
+        )
+        painter.setPen(border_pen)
         painter.drawRoundedRect(outer, 10, 10)
 
         css = self._state.css
@@ -105,37 +143,85 @@ class _ZenMockupCanvas(QWidget):
             else QColor("#d0cec8")
         )
         gap = float(max(0, min(16, self._state.content_separation_px)))
-        top_bar_h = 40.0 if not self._state.use_single_toolbar else 30.0
-        sidebar_w = max(136.0, min(180.0, w * 0.34))
+        toolbar_collapsed = (
+            self._state.compact_enabled
+            and self._state.compact_hide_toolbar
+            and not self._simulate_hover
+            and not self._state.use_single_toolbar
+        )
+        sidebar_collapsed = (
+            self._state.compact_enabled
+            and self._state.compact_hide_tabbar
+            and not self._simulate_hover
+        )
+
+        # Compact mode hover-edge margin ticks
+        edge_pad = 0.0
+        if self._state.compact_enabled and (
+            self._state.compact_edge_h_px > 0 or self._state.compact_edge_v_px > 0
+        ):
+            edge_pad = 3.0
+            painter.setPen(QColor("#b88d6a"))
+            painter.setFont(QFont("Sans", 6))
+            painter.drawText(
+                QRectF(outer.left() + 8, outer.bottom() - 12, 140, 10),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                f"Compact edge H:{self._state.compact_edge_h_px}px V:{self._state.compact_edge_v_px}px",
+            )
+
+        inner_top = outer.top() + 2.0 + edge_pad
+        inner_bottom = outer.bottom() - (13.0 if edge_pad else 6.0)
 
         if not self._state.use_single_toolbar:
-            bar_rect = QRectF(outer.left() + 1, outer.top() + 1, outer.width() - 2, top_bar_h)
-            self._draw_top_toolbar(painter, bar_rect, tb_color, css)
+            bar_h = 14.0 if toolbar_collapsed else 40.0
+            bar_rect = QRectF(
+                outer.left() + 2.0 + edge_pad,
+                inner_top,
+                outer.width() - 4.0 - edge_pad * 2,
+                bar_h,
+            )
+            if toolbar_collapsed:
+                self._draw_collapsed_strip(painter, bar_rect, "Top toolbar auto-hidden (hover)")
+            else:
+                self._draw_top_toolbar(painter, bar_rect, tb_color, css)
             body_top = bar_rect.bottom()
         else:
             self._draw_window_controls(
                 painter,
                 outer.right() - 62.0,
-                outer.top() + 8.0 + float(css.window_controls_offset_px),
+                inner_top + 6.0 + float(css.window_controls_offset_px),
             )
-            body_top = outer.top() + 4.0
+            body_top = inner_top + 4.0
 
+        sidebar_w = 20.0 if sidebar_collapsed else max(136.0, min(182.0, w * 0.35))
         sidebar_rect = QRectF(
-            outer.left() + 6.0,
+            outer.left() + 6.0 + edge_pad,
             body_top + 4.0,
             sidebar_w,
-            outer.bottom() - body_top - 10.0,
+            inner_bottom - body_top - 4.0,
         )
         content_rect = QRectF(
             sidebar_rect.right() + gap + 4.0,
             body_top + gap + 4.0,
-            outer.right() - sidebar_rect.right() - gap - 10.0,
-            outer.bottom() - body_top - gap - 10.0,
+            outer.right() - sidebar_rect.right() - gap - 10.0 - edge_pad,
+            inner_bottom - body_top - gap - 4.0,
         )
 
-        self._draw_sidebar(painter, sidebar_rect, tb_color, css)
+        if sidebar_collapsed:
+            self._draw_collapsed_strip(painter, sidebar_rect, "Tabs")
+        else:
+            self._draw_sidebar(painter, sidebar_rect, tb_color, css)
         self._draw_content_area(painter, content_rect, css, tb_color)
         painter.end()
+
+    def _draw_collapsed_strip(self, painter: QPainter, rect: QRectF, label: str) -> None:
+        painter.setBrush(QColor("#1a1a20"))
+        painter.setPen(QPen(QColor("#6e5745"), 1, Qt.PenStyle.DashLine))
+        painter.drawRoundedRect(rect, 5, 5)
+        if rect.width() > 60:
+            painter.setPen(QColor("#9a9791"))
+            painter.setFont(QFont("Sans", 6))
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, label)
 
     def _draw_top_toolbar(
         self, painter: QPainter, rect: QRectF, icon_color: QColor, css: CssSectionConfig
@@ -151,7 +237,6 @@ class _ZenMockupCanvas(QWidget):
         offset_y = float(max(-12, min(16, css.toolbar_offset_px)))
         cy = rect.center().y() + offset_y
 
-        # Back / forward / reload glyphs
         painter.setPen(QPen(icon_color, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         bx = rect.left() + 18
         painter.drawLine(QPointF(bx + 6, cy), QPointF(bx - 4, cy))
@@ -167,7 +252,6 @@ class _ZenMockupCanvas(QWidget):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawArc(QRectF(rx - 5, cy - 5, 10, 10), 40 * 16, 290 * 16)
 
-        # URL bar
         url_left = rx + 18
         url_right = rect.right() - 112
         if url_right > url_left + 40:
@@ -183,9 +267,8 @@ class _ZenMockupCanvas(QWidget):
                 "zen-browser.app",
             )
 
-        # Settings dropdown button (custom icon or 3-line menu glyph)
         menu_x = rect.right() - 96
-        if css.dropdown_icon_enabled and self._cached_icon_pixmap is not None:
+        if self._cached_icon_pixmap is not None:
             scaled = self._cached_icon_pixmap.scaled(
                 16,
                 16,
@@ -210,7 +293,13 @@ class _ZenMockupCanvas(QWidget):
     def _draw_sidebar(
         self, painter: QPainter, rect: QRectF, icon_color: QColor, css: CssSectionConfig
     ) -> None:
-        painter.setBrush(QColor("#18181d"))
+        mods = self._state.zen_mods
+        sidebar_bg = (
+            QColor("#2b2020")
+            if self._state.compact_enabled and self._state.compact_color_sidebar
+            else QColor("#18181d")
+        )
+        painter.setBrush(sidebar_bg)
         painter.setPen(QPen(QColor("#2c2c34"), 1))
         painter.drawRoundedRect(rect, 8, 8)
 
@@ -223,17 +312,13 @@ class _ZenMockupCanvas(QWidget):
             painter.setPen(QColor("#8e8c87"))
             painter.setFont(QFont("Sans", 7))
             painter.drawText(
-                url_rect.adjusted(6, 0, -4, 0),
-                Qt.AlignmentFlag.AlignVCenter,
-                "URL (single)",
+                url_rect.adjusted(6, 0, -4, 0), Qt.AlignmentFlag.AlignVCenter, "URL (single)"
             )
             y = url_rect.bottom() + 8.0
 
-        # Compact tab strip top offset (--zen-tabs-top-offset)
         if css.tabs_top_offset_enabled:
-            y += min(rect.height() * 0.35, rect.height() * (css.tabs_top_offset_vh / 100.0))
+            y += min(rect.height() * 0.30, rect.height() * (css.tabs_top_offset_vh / 100.0))
 
-        # Essentials icons row
         ess_base = (
             float(max(12, min(32, css.essentials_icon_size_px)))
             if css.essentials_icon_enabled
@@ -251,15 +336,13 @@ class _ZenMockupCanvas(QWidget):
             )
             sq = ess_base * 0.65 if is_target else 10.0
             sq = max(6.0, min(tile_h - 6.0, sq))
-            dot_color = icon_color if is_target else QColor("#6e6c67")
-            painter.setBrush(dot_color)
+            painter.setBrush(icon_color if is_target else QColor("#6e6c67"))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.drawRoundedRect(
                 QRectF(tile.center().x() - sq / 2, tile.center().y() - sq / 2, sq, sq), 3, 3
             )
         y += tile_h + 8.0
 
-        # Workspace indicator
         if not css.hide_workspace_indicator:
             painter.setPen(QColor("#b8b5ae"))
             painter.setFont(QFont("Sans", 8, QFont.Weight.DemiBold))
@@ -270,13 +353,18 @@ class _ZenMockupCanvas(QWidget):
             )
             y += 18.0
 
-        # Regular tabs with favicon sizing
+        # Ensure sidebar tabs stay cleanly above the bottom media/library bar on shorter panes.
         fav_px = float(max(12, min(34, css.favicon_size_px))) if css.favicon_size_enabled else 16.0
-        fav_draw = max(10.0, min(26.0, fav_px * 0.72))
-        row_h = max(22.0, fav_draw + 8.0)
-        tab_labels = ("Docs", "Inbox (sleep)", "Notes")
-        for idx, label in enumerate(tab_labels):
-            if y + row_h > rect.bottom() - 62.0:
+        fav_draw = max(9.0, min(22.0, fav_px * 0.65))
+        row_h = max(18.0, fav_draw + 6.0)
+        hide_close_x = mods is not None and mods.remove_tab_x
+        bottom_reserve = (
+            58.0
+            if (self._state.mediacontrols_enabled and not css.hide_sidebar_media_player)
+            else 30.0
+        )
+        for idx, label in enumerate(("Docs", "Inbox (sleep)", "Notes")):
+            if y + row_h > rect.bottom() - bottom_reserve:
                 break
             tab_rect = QRectF(rect.left() + 8, y, rect.width() - 16, row_h)
             painter.setBrush(QColor("#2c2c36") if idx == 0 else QColor("#202028"))
@@ -299,15 +387,21 @@ class _ZenMockupCanvas(QWidget):
                 QRectF(
                     fav_rect.right() + 7,
                     tab_rect.top(),
-                    tab_rect.right() - fav_rect.right() - 10,
+                    tab_rect.right() - fav_rect.right() - 22,
                     row_h,
                 ),
                 Qt.AlignmentFlag.AlignVCenter,
                 label,
             )
+            if idx == 0 and not hide_close_x:
+                painter.setPen(QColor("#9a9791"))
+                painter.drawText(
+                    QRectF(tab_rect.right() - 16, tab_rect.top(), 12, row_h),
+                    Qt.AlignmentFlag.AlignCenter,
+                    "x",
+                )
             y += row_h + 4.0
 
-        # New tab button
         if not css.hide_new_tab_button and y + 20 < rect.bottom() - 54.0:
             painter.setPen(QColor("#9a9791"))
             painter.setFont(QFont("Sans", 8))
@@ -317,7 +411,6 @@ class _ZenMockupCanvas(QWidget):
                 "+  New Tab",
             )
 
-        # Bottom area: media player + workspace switcher + library icon
         bottom_y = rect.bottom() - 26.0
         if self._state.mediacontrols_enabled and not css.hide_sidebar_media_player:
             media_rect = QRectF(rect.left() + 8, bottom_y - 30.0, rect.width() - 16, 24.0)
@@ -333,12 +426,12 @@ class _ZenMockupCanvas(QWidget):
             )
 
         if not css.hide_workspace_switcher:
-            painter.setBrush(QColor("#2b2b35"))
+            dot_count = 1 if (mods is not None and mods.hide_inactive_workspaces) else 3
+            painter.setBrush(QColor("#6e6c67"))
             painter.setPen(Qt.PenStyle.NoPen)
-            for dot in range(3):
+            for dot in range(dot_count):
                 painter.drawEllipse(QRectF(rect.left() + 12 + dot * 11, bottom_y + 4, 6, 6))
 
-        # Library button + hover download list badge
         lib_rect = QRectF(rect.right() - 28, bottom_y, 18, 16)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(icon_color, 1.4))
@@ -360,7 +453,8 @@ class _ZenMockupCanvas(QWidget):
         painter.setBrush(QColor("#1e1e24"))
         painter.setPen(
             QPen(
-                QColor("#3c3c48") if self._state.content_separation_px > 0 else QColor("#1e1e24"), 1
+                QColor("#3c3c48") if self._state.content_separation_px > 0 else QColor("#1e1e24"),
+                1,
             )
         )
         painter.drawRoundedRect(rect, 8, 8)
@@ -369,9 +463,21 @@ class _ZenMockupCanvas(QWidget):
         painter.setFont(QFont("Sans", 8))
         if not css.library_panel_enabled:
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "Web Content Area")
-            return
+        else:
+            self._draw_library_overlay(painter, rect, css, icon_color)
 
-        # Compact horizontal Library panel mockup
+        if self._state.zen_mods is not None and not self._state.zen_mods.disable_status_bar:
+            sb = QRectF(rect.left() + 8, rect.bottom() - 18, min(110.0, rect.width() - 16), 14)
+            painter.setBrush(QColor("#25252f"))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawRoundedRect(sb, 4, 4)
+            painter.setPen(QColor("#8f8d88"))
+            painter.setFont(QFont("Sans", 6))
+            painter.drawText(sb.adjusted(5, 0, -4, 0), Qt.AlignmentFlag.AlignVCenter, "Status bar")
+
+    def _draw_library_overlay(
+        self, painter: QPainter, rect: QRectF, css: CssSectionConfig, icon_color: QColor
+    ) -> None:
         panel_w = min(rect.width() - 24, 240.0)
         panel_h = min(rect.height() - 24, 175.0)
         panel = QRectF(rect.left() + 12, rect.top() + 12, panel_w, panel_h)
@@ -394,7 +500,6 @@ class _ZenMockupCanvas(QWidget):
         painter.setPen(QPen(QColor("#2f2f3b"), 1))
         painter.drawLine(QPointF(bar.left(), bar.bottom()), QPointF(bar.right(), bar.bottom()))
 
-        # Close button placement: left (order: -1) vs right (order: 1)
         close_x = bar.left() + 4 if css.library_close_side == "left" else bar.right() - 22
         close_rect = QRectF(close_x, bar.center().y() - 9, 18, 18)
         painter.setBrush(QColor("#2a2a33"))
@@ -427,12 +532,8 @@ class _ZenMockupCanvas(QWidget):
         start_x = bar.center().x() - total_w / 2.0
         for idx, tname in enumerate(tab_names):
             tx = start_x + idx * (chip_w + 4.0)
-            icon_rect = QRectF(
-                tx + (chip_w - sprite) / 2.0 if css.library_hide_tab_labels else tx + 2,
-                bar.center().y() - sprite / 2.0,
-                sprite,
-                sprite,
-            )
+            ix = tx + (chip_w - sprite) / 2.0 if css.library_hide_tab_labels else tx + 2
+            icon_rect = QRectF(ix, bar.center().y() - sprite / 2.0, sprite, sprite)
             painter.setBrush(fill)
             painter.setPen(QPen(stroke, 1.2))
             painter.drawRoundedRect(icon_rect, 3, 3)
@@ -457,7 +558,7 @@ class _ZenMockupCanvas(QWidget):
 
 
 class VisualPreviewWidget(QWidget):
-    """Reusable container wrapping the schematic Zen mockup and live metric badges."""
+    """Reusable preview panel with schematic mockup, hover simulator, and active settings snapshot."""
 
     def __init__(self, *, show_popout: bool = True, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -468,9 +569,9 @@ class VisualPreviewWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        card = QFrame()
-        card.setObjectName("Card")
-        card_layout = QVBoxLayout(card)
+        scroll_inner = QFrame()
+        scroll_inner.setObjectName("Card")
+        card_layout = QVBoxLayout(scroll_inner)
         card_layout.setContentsMargins(12, 10, 12, 10)
         card_layout.setSpacing(6)
 
@@ -479,13 +580,18 @@ class VisualPreviewWidget(QWidget):
         title.setStyleSheet("font-size: 15px; font-weight: 600;")
         hdr.addWidget(title)
         hdr.addStretch(1)
+        self._hover_btn = QPushButton("Simulate Hover")
+        self._hover_btn.setCheckable(True)
+        self._hover_btn.setChecked(True)
+        self._hover_btn.toggled.connect(self._on_hover_toggled)
+        hdr.addWidget(self._hover_btn)
         if show_popout:
             self.popout_btn = QPushButton("Pop Out")
             hdr.addWidget(self.popout_btn)
         card_layout.addLayout(hdr)
 
         note = QLabel(
-            "Schematic Qt preview (approximate). Changes stay staged until you click Preview & Apply Changes."
+            "Schematic Qt preview (approximate; arbitrary Zen Mod CSS is not executed by Gecko). Nothing saves until Preview & Apply Changes."
         )
         note.setWordWrap(True)
         note.setObjectName("MutedLabel")
@@ -494,39 +600,92 @@ class VisualPreviewWidget(QWidget):
         self._canvas = _ZenMockupCanvas()
         card_layout.addWidget(self._canvas, stretch=1)
 
-        self._summary_label = QLabel()
-        self._summary_label.setTextFormat(Qt.TextFormat.PlainText)
-        self._summary_label.setWordWrap(True)
-        self._summary_label.setObjectName("KeyBadge")
-        card_layout.addWidget(self._summary_label)
+        snap_box = QFrame()
+        snap_box.setStyleSheet(
+            f"background-color: {THEME['surface_deep']}; border: 1px solid {THEME['border']}; border-radius: 6px;"
+        )
+        snap_layout = QVBoxLayout(snap_box)
+        snap_layout.setContentsMargins(8, 6, 8, 6)
+        snap_layout.setSpacing(3)
+        self._layout_snapshot = self._make_snapshot_label()
+        self._engine_snapshot = self._make_snapshot_label()
+        self._mods_snapshot = self._make_snapshot_label()
+        snap_layout.addWidget(self._layout_snapshot)
+        snap_layout.addWidget(self._engine_snapshot)
+        snap_layout.addWidget(self._mods_snapshot)
+        card_layout.addWidget(snap_box, stretch=0)
 
-        layout.addWidget(card, stretch=1)
+        layout.addWidget(scroll_inner, stretch=1)
         self._update_summary()
 
+    @staticmethod
+    def _make_snapshot_label() -> QLabel:
+        lbl = QLabel()
+        lbl.setTextFormat(Qt.TextFormat.PlainText)
+        lbl.setWordWrap(True)
+        lbl.setStyleSheet(
+            f"color: {THEME['text_muted']}; font-family: monospace; font-size: 11px; border: none;"
+        )
+        return lbl
+
+    def _on_hover_toggled(self, hovering: bool) -> None:
+        self._canvas.set_simulate_hover(hovering)
+
     def set_state(self, state: PreviewState) -> None:
-        """Update the preview mockup immediately from staged controls."""
+        """Update the preview mockup and active settings snapshot immediately."""
         self._state = state
         self._canvas.set_state(state)
         self._update_summary()
 
     def _update_summary(self) -> None:
-        css = self._state.css
-        parts = [
-            f"Favicon: {css.favicon_size_px}px" if css.favicon_size_enabled else "Favicon: default",
-            f"Toolbar: {css.toolbar_color}" if css.toolbar_color_enabled else "Toolbar: default",
-            f"Offset: {css.toolbar_offset_px}px"
-            if css.toolbar_offset_enabled
-            else "Offset: default",
-            f"Gap: {self._state.content_separation_px}px",
-            "Single toolbar" if self._state.use_single_toolbar else "Multiple toolbars",
-        ]
-        if (
-            css.favicon_size_enabled
-            and css.favicon_size_px >= 24
-            and self._state.remote_svg_decoding is not False
-        ):
-            parts.append("SVG hint: set remoteSVGIconDecoding=false")
-        self._summary_label.setText("  |  ".join(parts))
+        s = self._state
+        css = s.css
+        compact = (
+            f"on (hideBar={s.compact_hide_toolbar}, hideTabs={s.compact_hide_tabbar}, "
+            f"tint={s.compact_color_sidebar}, edge={s.compact_edge_h_px}/{s.compact_edge_v_px}px)"
+            if s.compact_enabled
+            else "off"
+        )
+        self._layout_snapshot.setText(
+            f"Layout: {'single' if s.use_single_toolbar else 'multi'}-toolbar | "
+            f"gap {s.content_separation_px}px | "
+            f"favicon {css.favicon_size_px if css.favicon_size_enabled else 'def'}px | "
+            f"offset {css.toolbar_offset_px if css.toolbar_offset_enabled else 'def'}px | "
+            f"CSS {'on' if s.stylesheets_enabled else 'OFF'} | Compact: {compact}"
+        )
+
+        svg_txt = (
+            "sharp"
+            if s.remote_svg_decoding is False
+            else "remote"
+            if s.remote_svg_decoding is True
+            else "default"
+        )
+        cache_txt = (
+            f"disk={'on' if s.disk_cache_enabled else 'off' if s.disk_cache_enabled is False else 'def'}, "
+            f"mem={'on' if s.memory_cache_enabled else 'off' if s.memory_cache_enabled is False else 'def'}"
+        )
+        self._engine_snapshot.setText(
+            f"Engine: scroll min={s.scroll_min_line if s.scroll_min_line is not None else 'def'} "
+            f"mult={s.scroll_multiplier_y if s.scroll_multiplier_y is not None else 'def'}% | "
+            f"SVG={svg_txt} | {cache_txt} | "
+            f"procs={s.process_count_web_isolated if s.process_count_web_isolated is not None else 'def'} | "
+            f"bfcache={s.bfcache_pages if s.bfcache_pages is not None else 'def'} | "
+            f"hist={s.max_history_entries if s.max_history_entries is not None else 'def'} | "
+            f"save={s.sessionstore_interval_ms if s.sessionstore_interval_ms is not None else 'def'}ms"
+        )
+
+        if s.zen_mods and s.zen_mods.enabled_mods:
+            mods = s.zen_mods
+            names = ", ".join(mods.enabled_mods[:8])
+            extra = f" (+{len(mods.enabled_mods) - 8} more)" if len(mods.enabled_mods) > 8 else ""
+            icon_note = " | custom menu icon loaded" if mods.custom_menubutton_path else ""
+            size_kb = mods.css_size_bytes // 1024
+            self._mods_snapshot.setText(
+                f"Zen Mods ({len(mods.enabled_mods)} enabled, {size_kb} KB zen-themes.css{icon_note}): {names}{extra}"
+            )
+        else:
+            self._mods_snapshot.setText("Zen Mods: none detected")
 
 
 class VisualPreviewDialog(QDialog):
@@ -535,7 +694,7 @@ class VisualPreviewDialog(QDialog):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Visual Preview - Zen Config GUI")
-        self.resize(540, 440)
+        self.resize(620, 540)
         self.setStyleSheet(f"background-color: {THEME['bg']};")
         layout = QVBoxLayout(self)
         self._preview = VisualPreviewWidget(show_popout=False)
