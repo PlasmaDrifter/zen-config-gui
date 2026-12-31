@@ -305,16 +305,23 @@ class AboutConfigTab(QWidget):
             ["Preference Key", "Effective Value", "Type", "Source"]
         )
         self._table.setAlternatingRowColors(True)
+        self._table.setWordWrap(False)
+        self._table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self._table.cellDoubleClicked.connect(lambda *_: self._on_edit_selected())
         header = self._table.horizontalHeader()
         if header is not None:
+            header.setMinimumSectionSize(60)
+            header.setStretchLastSection(False)
             header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-            header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-            header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-            header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+            header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+            header.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
+            header.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
+            self._table.setColumnWidth(1, 260)
+            self._table.setColumnWidth(2, 72)
+            self._table.setColumnWidth(3, 185)
         layout.addWidget(self._table, stretch=1)
         return widget
 
@@ -517,7 +524,14 @@ class AboutConfigTab(QWidget):
         finally:
             self._suppress = False
         self._refresh_banners()
-        self._refresh_table()
+        if self._tabs.currentIndex() == 1:
+            self._refresh_table()
+
+    @staticmethod
+    def _truncate_display(text: str, limit: int = 120) -> str:
+        if len(text) <= limit:
+            return text
+        return f"{text[:limit]}..."
 
     def _refresh_table(self) -> None:
         query = self._search_edit.text().strip().lower()
@@ -550,7 +564,7 @@ class AboutConfigTab(QWidget):
                 val_str = format_pref_value(eff) if eff is not None else ""
                 if query not in key.lower() and query not in val_str.lower():
                     continue
-            val_text = "(unset / default)" if eff is None else format_pref_value(eff)
+            raw_val_text = "(unset / default)" if eff is None else format_pref_value(eff)
             ptype: str = (
                 "bool"
                 if isinstance(eff, bool)
@@ -563,16 +577,28 @@ class AboutConfigTab(QWidget):
                 else "-"
             )
             src, _ = self._source_label(key)
-            rows.append((key, val_text, ptype, src))
+            rows.append((key, raw_val_text, ptype, src))
 
-        self._table.setRowCount(len(rows))
-        for idx, (key, val_text, ptype, src) in enumerate(rows):
-            key_item = QTableWidgetItem(key)
-            key_item.setData(Qt.ItemDataRole.UserRole, key)
-            self._table.setItem(idx, 0, key_item)
-            self._table.setItem(idx, 1, QTableWidgetItem(val_text))
-            self._table.setItem(idx, 2, QTableWidgetItem(ptype))
-            self._table.setItem(idx, 3, QTableWidgetItem(src))
+        self._table.setUpdatesEnabled(False)
+        self._table.blockSignals(True)
+        try:
+            self._table.setRowCount(len(rows))
+            for idx, (key, raw_val_text, ptype, src) in enumerate(rows):
+                key_item = QTableWidgetItem(key)
+                key_item.setData(Qt.ItemDataRole.UserRole, key)
+                key_item.setToolTip(key)
+                self._table.setItem(idx, 0, key_item)
+
+                display_val = self._truncate_display(raw_val_text, 120)
+                val_item = QTableWidgetItem(display_val)
+                if len(raw_val_text) > 120:
+                    val_item.setToolTip(self._truncate_display(raw_val_text, 400))
+                self._table.setItem(idx, 1, val_item)
+                self._table.setItem(idx, 2, QTableWidgetItem(ptype))
+                self._table.setItem(idx, 3, QTableWidgetItem(src))
+        finally:
+            self._table.blockSignals(False)
+            self._table.setUpdatesEnabled(True)
 
     def _selected_table_key(self) -> str | None:
         row = self._table.currentRow()

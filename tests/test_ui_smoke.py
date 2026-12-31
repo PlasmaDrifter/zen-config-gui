@@ -125,3 +125,33 @@ def test_backup_restore_dialog_manual_backup_and_location(tmp_path: Path) -> Non
     assert dlg._ok_btn.isEnabled()
     assert dlg._open_dir_btn.isEnabled()
     assert backup_dir.is_dir()
+
+
+def test_all_prefs_tab_truncates_huge_values_without_hanging(tmp_path: Path) -> None:
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+
+    zen_root = _build_fixture_root(tmp_path)
+    huge = "x" * 15000
+    (zen_root / "abc.Main" / "prefs.js").write_text(
+        f'user_pref("browser.uiCustomization.state", "{huge}");\n',
+        encoding="utf-8",
+    )
+    window = MainWindow(initial_zen_dir=zen_root, initial_profile_name="Main")
+    window.show()
+    app.processEvents()
+    about = window.about_tab()
+    about._tabs.setCurrentIndex(1)
+    app.processEvents()
+
+    found_val = ""
+    for row in range(about._table.rowCount()):
+        key_item = about._table.item(row, 0)
+        if key_item is not None and key_item.text() == "browser.uiCustomization.state":
+            val_item = about._table.item(row, 1)
+            found_val = val_item.text() if val_item is not None else ""
+            break
+    assert found_val.endswith("...")
+    assert len(found_val) <= 123
+    assert about.effective_value("browser.uiCustomization.state") == huge
+    window.close()
