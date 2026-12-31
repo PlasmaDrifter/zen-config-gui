@@ -148,6 +148,7 @@ class BackupRestoreDialog(QDialog):
         intro.setObjectName("MutedLabel")
         layout.addWidget(intro)
 
+        self._open_dir_btn: QPushButton | None = None
         if backup_dir is not None:
             loc_card = QFrame()
             loc_card.setObjectName("Card")
@@ -170,8 +171,6 @@ class BackupRestoreDialog(QDialog):
             self._open_dir_btn.clicked.connect(self._open_backup_dir)
             loc_layout.addWidget(self._open_dir_btn)
             layout.addWidget(loc_card)
-        else:
-            self._open_dir_btn = None
 
         self._list = QListWidget()
         layout.addWidget(self._list, stretch=1)
