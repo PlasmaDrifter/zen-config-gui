@@ -53,6 +53,16 @@ _CSS_FIELD_LABELS: dict[str, str] = {
     "hide_workspace_switcher": "Hide workspace switcher",
     "hide_sidebar_media_player": "Hide sidebar media player",
     "hide_sleeping_tab_icon": "Hide sleeping tab icon",
+    "hide_urlbar_containers": "Hide container info in URL bar",
+    "urlbar_blur_enabled": "Floating URL bar blur enabled",
+    "urlbar_blur_px": "Floating URL bar blur (px)",
+    "urlbar_brightness_pct": "Floating URL bar brightness (%)",
+    "urlbar_solid_bg": "Solid URL bar background",
+    "hide_tab_audio_overlay": "Hide tab mute / audio overlay",
+    "tab_row_height_enabled": "Custom tab row height enabled",
+    "tab_row_height_px": "Custom tab row height (px)",
+    "essentials_active_bg_enabled": "Active Essentials highlight enabled",
+    "essentials_active_bg_color": "Active Essentials highlight color",
 }
 
 

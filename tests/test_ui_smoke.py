@@ -203,3 +203,36 @@ def test_pending_changes_sync(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert rows[3].area == "userChrome.css (raw)"
 
     window.close()
+
+
+def test_str_pref_dropdown_and_new_css_controls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Discard,
+    )
+
+    zen_root = _build_fixture_root(tmp_path)
+    window = MainWindow(initial_zen_dir=zen_root, initial_profile_name="Main")
+    about = window.about_tab()
+    chrome = window.chrome_tab()
+
+    about.set_pref_value("zen.urlbar.behavior", "floating-on-type")
+    about.set_pref_value("zen.glance.activation-modifiers", "alt")
+    chrome._urlbar_blur_cb.setChecked(True)
+    chrome._urlbar_blur_spin.setValue(14)
+    chrome._tab_height_cb.setChecked(True)
+    chrome._tab_height_spin.setValue(46)
+
+    changes = window._build_pending_changes()
+    uj = next(c for c in changes if c.label == "user.js")
+    css = next(c for c in changes if c.label == "chrome/userChrome.css")
+    assert '"floating-on-type"' in uj.after
+    assert '"alt"' in uj.after
+    assert "blur(14px)" in css.after
+    assert "height: 46px !important;" in css.after
+    window.close()

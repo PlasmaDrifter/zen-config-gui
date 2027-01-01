@@ -82,6 +82,7 @@ class UserChromeTab(QWidget):
 
         vbox.addWidget(self._build_toolbar_icons_card())
         vbox.addWidget(self._build_offsets_card())
+        vbox.addWidget(self._build_urlbar_tabs_card())
         vbox.addWidget(self._build_library_card())
         vbox.addWidget(self._build_hide_elements_card())
         vbox.addStretch(1)
@@ -311,6 +312,66 @@ class UserChromeTab(QWidget):
         layout.addWidget(self._lib_sub)
         return card
 
+    def _build_urlbar_tabs_card(self) -> QFrame:
+        card, layout = self._card("URL Bar & Tabs (Community Tweaks)")
+        grid = QGridLayout()
+
+        self._hide_containers_cb = QCheckBox("Hide container indicators in URL bar")
+        self._urlbar_solid_cb = QCheckBox("Solid (non-transparent) URL bar background")
+        self._hide_audio_cb = QCheckBox("Hide tab mute / audio overlay")
+        for cb in (self._hide_containers_cb, self._urlbar_solid_cb, self._hide_audio_cb):
+            cb.toggled.connect(self._on_widget_change)
+        grid.addWidget(self._hide_containers_cb, 0, 0)
+        grid.addWidget(self._urlbar_solid_cb, 0, 1)
+        grid.addWidget(self._hide_audio_cb, 1, 0)
+
+        blur_row = QHBoxLayout()
+        self._urlbar_blur_cb = QCheckBox("Floating URL bar blur")
+        self._urlbar_blur_cb.toggled.connect(self._on_widget_change)
+        blur_row.addWidget(self._urlbar_blur_cb)
+        self._urlbar_blur_spin = QSpinBox()
+        self._urlbar_blur_spin.setRange(0, 40)
+        self._urlbar_blur_spin.setSuffix(" px")
+        self._urlbar_blur_spin.valueChanged.connect(self._on_widget_change)
+        blur_row.addWidget(self._urlbar_blur_spin)
+        blur_row.addWidget(QLabel("Bright:"))
+        self._urlbar_bright_spin = QSpinBox()
+        self._urlbar_bright_spin.setRange(20, 100)
+        self._urlbar_bright_spin.setSuffix(" %")
+        self._urlbar_bright_spin.valueChanged.connect(self._on_widget_change)
+        blur_row.addWidget(self._urlbar_bright_spin)
+        blur_row.addStretch(1)
+        grid.addLayout(blur_row, 2, 0, 1, 2)
+
+        height_row = QHBoxLayout()
+        self._tab_height_cb = QCheckBox("Custom tab row height")
+        self._tab_height_cb.toggled.connect(self._on_widget_change)
+        height_row.addWidget(self._tab_height_cb)
+        self._tab_height_spin = QSpinBox()
+        self._tab_height_spin.setRange(20, 80)
+        self._tab_height_spin.setSuffix(" px")
+        self._tab_height_spin.valueChanged.connect(self._on_widget_change)
+        height_row.addWidget(self._tab_height_spin)
+        height_row.addStretch(1)
+        grid.addLayout(height_row, 3, 0)
+
+        ess_bg_row = QHBoxLayout()
+        self._ess_bg_cb = QCheckBox("Active Essentials highlight:")
+        self._ess_bg_cb.toggled.connect(self._on_widget_change)
+        ess_bg_row.addWidget(self._ess_bg_cb)
+        self._ess_bg_edit = QLineEdit()
+        self._ess_bg_edit.setMaximumWidth(170)
+        self._ess_bg_edit.textChanged.connect(self._on_widget_change)
+        ess_bg_row.addWidget(self._ess_bg_edit)
+        ess_bg_btn = QPushButton("Pick")
+        ess_bg_btn.clicked.connect(lambda: self._pick_color(self._ess_bg_edit, allow_alpha=True))
+        ess_bg_row.addWidget(ess_bg_btn)
+        ess_bg_row.addStretch(1)
+        grid.addLayout(ess_bg_row, 3, 1)
+
+        layout.addLayout(grid)
+        return card
+
     def _build_hide_elements_card(self) -> QFrame:
         card, layout = self._card("Hide Extra Sidebar & Tab Elements")
         grid = QGridLayout()
@@ -417,6 +478,17 @@ class UserChromeTab(QWidget):
             self._hide_ws_sw_cb.setChecked(cfg.hide_workspace_switcher)
             self._hide_media_cb.setChecked(cfg.hide_sidebar_media_player)
             self._hide_sleep_cb.setChecked(cfg.hide_sleeping_tab_icon)
+
+            self._hide_containers_cb.setChecked(cfg.hide_urlbar_containers)
+            self._urlbar_blur_cb.setChecked(cfg.urlbar_blur_enabled)
+            self._urlbar_blur_spin.setValue(cfg.urlbar_blur_px)
+            self._urlbar_bright_spin.setValue(cfg.urlbar_brightness_pct)
+            self._urlbar_solid_cb.setChecked(cfg.urlbar_solid_bg)
+            self._hide_audio_cb.setChecked(cfg.hide_tab_audio_overlay)
+            self._tab_height_cb.setChecked(cfg.tab_row_height_enabled)
+            self._tab_height_spin.setValue(cfg.tab_row_height_px)
+            self._ess_bg_cb.setChecked(cfg.essentials_active_bg_enabled)
+            self._ess_bg_edit.setText(cfg.essentials_active_bg_color)
         finally:
             self._suppress = False
         self._update_color_swatch()
@@ -429,6 +501,9 @@ class UserChromeTab(QWidget):
         tb_color = validate_css_color(self._tb_color_edit.text(), self._config.toolbar_color)
         fill = validate_css_color(self._lib_fill_edit.text(), self._config.library_icon_fill)
         stroke = validate_css_color(self._lib_stroke_edit.text(), self._config.library_icon_stroke)
+        ess_bg = validate_css_color(
+            self._ess_bg_edit.text(), self._config.essentials_active_bg_color
+        )
         ess_data = self._essentials_target.currentData()
         ess_index = int(ess_data) if isinstance(ess_data, int) else None
         side = cast(CloseSide, str(self._lib_side_combo.currentData() or "left"))
@@ -469,6 +544,16 @@ class UserChromeTab(QWidget):
             hide_workspace_switcher=self._hide_ws_sw_cb.isChecked(),
             hide_sidebar_media_player=self._hide_media_cb.isChecked(),
             hide_sleeping_tab_icon=self._hide_sleep_cb.isChecked(),
+            hide_urlbar_containers=self._hide_containers_cb.isChecked(),
+            urlbar_blur_enabled=self._urlbar_blur_cb.isChecked(),
+            urlbar_blur_px=self._urlbar_blur_spin.value(),
+            urlbar_brightness_pct=self._urlbar_bright_spin.value(),
+            urlbar_solid_bg=self._urlbar_solid_cb.isChecked(),
+            hide_tab_audio_overlay=self._hide_audio_cb.isChecked(),
+            tab_row_height_enabled=self._tab_height_cb.isChecked(),
+            tab_row_height_px=self._tab_height_spin.value(),
+            essentials_active_bg_enabled=self._ess_bg_cb.isChecked(),
+            essentials_active_bg_color=ess_bg,
         )
         self._update_color_swatch()
         self._update_icon_preview()

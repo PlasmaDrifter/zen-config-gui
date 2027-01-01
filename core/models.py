@@ -55,6 +55,7 @@ class PrefSpec:
     step: int = 1
     inverted_bool_label: str | None = None
     hint: str | None = None
+    choices: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -132,6 +133,17 @@ class CssSectionConfig:
     hide_workspace_switcher: bool = False
     hide_sidebar_media_player: bool = False
     hide_sleeping_tab_icon: bool = False
+
+    hide_urlbar_containers: bool = False
+    urlbar_blur_enabled: bool = False
+    urlbar_blur_px: int = 10
+    urlbar_brightness_pct: int = 70
+    urlbar_solid_bg: bool = False
+    hide_tab_audio_overlay: bool = False
+    tab_row_height_enabled: bool = False
+    tab_row_height_px: int = 40
+    essentials_active_bg_enabled: bool = False
+    essentials_active_bg_color: str = "rgba(255, 255, 255, 0.2)"
 
 
 @dataclass(frozen=True)

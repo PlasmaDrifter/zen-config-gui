@@ -214,3 +214,29 @@ def test_library_panel_scopes_header_and_footer_checks(tmp_path: Path) -> None:
     parsed = parse_user_chrome(css, tmp_path / "userChrome.css")
     assert parsed.config.library_hide_header is False
     assert parsed.config.library_close_side == "right"
+
+
+def test_community_urlbar_and_tabs_round_trip(tmp_path: Path) -> None:
+    empty = parse_user_chrome("", tmp_path / "userChrome.css", existed=False)
+    cfg = CssSectionConfig(
+        hide_urlbar_containers=True,
+        urlbar_blur_enabled=True,
+        urlbar_blur_px=12,
+        urlbar_brightness_pct=65,
+        urlbar_solid_bg=True,
+        hide_tab_audio_overlay=True,
+        tab_row_height_enabled=True,
+        tab_row_height_px=48,
+        essentials_active_bg_enabled=True,
+        essentials_active_bg_color="rgba(255, 200, 0, 0.25)",
+    )
+    rendered = update_user_chrome(empty, cfg)
+    assert "blur(12px) brightness(65%)" in rendered
+    assert "var(--urlbar-box-bgcolor)" in rendered
+    assert ".tab-audio-button" in rendered
+    assert "height: 48px !important;" in rendered
+    assert "rgba(255, 200, 0, 0.25)" in rendered
+
+    reparsed = parse_user_chrome(rendered, tmp_path / "userChrome.css")
+    assert reparsed.config == cfg
+    assert update_user_chrome(reparsed, cfg) == rendered

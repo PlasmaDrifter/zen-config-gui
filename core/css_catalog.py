@@ -21,6 +21,12 @@ SECTION_ORDER: tuple[str, ...] = (
     "hide_workspace_switcher",
     "hide_sidebar_media_player",
     "hide_sleeping_tab_icon",
+    "hide_urlbar_containers",
+    "urlbar_blur",
+    "urlbar_solid_bg",
+    "hide_tab_audio_overlay",
+    "tab_row_height",
+    "essentials_active_bg",
 )
 
 SECTION_LABELS: dict[str, str] = {
@@ -38,6 +44,12 @@ SECTION_LABELS: dict[str, str] = {
     "hide_workspace_switcher": "Hide workspace switcher button",
     "hide_sidebar_media_player": "Hide sidebar media player",
     "hide_sleeping_tab_icon": "Hide sleeping tab icon",
+    "hide_urlbar_containers": "Hide container info in URL bar",
+    "urlbar_blur": "Floating URL bar background blur",
+    "urlbar_solid_bg": "Solid (non-transparent) URL bar background",
+    "hide_tab_audio_overlay": "Hide tab mute / audio overlay",
+    "tab_row_height": "Custom tab row height",
+    "essentials_active_bg": "Active Essentials highlight color",
 }
 
 _SAFE_HEX_RE = re.compile(r"#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})")

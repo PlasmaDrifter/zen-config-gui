@@ -249,6 +249,21 @@ class AboutConfigTab(QWidget):
             cb = QCheckBox("Enabled")
             cb.toggled.connect(lambda checked, k=spec.key: self._on_control_changed(k, checked))
             control = cb
+        elif spec.pref_type == "str":
+            if spec.choices:
+                combo = QComboBox()
+                combo.setEditable(True)
+                combo.addItems(list(spec.choices))
+                combo.setMinimumWidth(160)
+                combo.currentTextChanged.connect(
+                    lambda val, k=spec.key: self._on_control_changed(k, val.strip())
+                )
+                control = combo
+            else:
+                line = QLineEdit()
+                line.setMinimumWidth(160)
+                line.textChanged.connect(lambda val, k=spec.key: self._on_control_changed(k, val))
+                control = line
         else:
             spin = QSpinBox()
             spin.setRange(
@@ -535,6 +550,10 @@ class AboutConfigTab(QWidget):
                 display_val = spec.default_value if eff is None else eff
                 if isinstance(control, QCheckBox):
                     control.setChecked(bool(display_val))
+                elif isinstance(control, QComboBox):
+                    control.setCurrentText(str(display_val) if display_val is not None else "")
+                elif isinstance(control, QLineEdit):
+                    control.setText(str(display_val) if display_val is not None else "")
                 elif isinstance(control, QSpinBox):
                     try:
                         control.setValue(int(display_val) if display_val is not None else 0)
