@@ -44,7 +44,7 @@ from ui.toggle_switch import StatusDot
 from ui.user_chrome_tab import UserChromeTab
 
 APP_NAME = "Zen Config GUI"
-APP_VERSION = "v0.1.1"
+APP_VERSION = "v0.1.2"
 
 
 class MainWindow(QMainWindow):

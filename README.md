@@ -4,6 +4,7 @@ A PyQt6 desktop application for inspecting and editing Zen Browser `about:config
 
 ## Features
 
+- **Anodized Spec desktop workspace**: Persistent `264px` left navigation rail grouping `about:config`, `Stylesheets`, and `Workspace` alongside flat hairline setting rows, painted capsule toggles, distinct `default` / `prefs.js` / `user.js` provenance chips, a `Ctrl+F` quick filter, and one sticky bottom `Review Diff & Apply` bar (see [DESIGN.md](DESIGN.md)).
 - **Profile discovery & lock detection**: Automatically finds Zen roots (`~/.zen`, Flatpak paths, or a custom directory), detects active profile locks (`Running (PID ...)` vs `Stopped`), and warns before editing running profiles.
 - **Safe `about:config` editing (`user.js` + `prefs.js`)**:
   - Writes durable overrides to `user.js` (safe even while Zen is running; takes effect after restart).
@@ -26,20 +27,23 @@ A PyQt6 desktop application for inspecting and editing Zen Browser `about:config
 
 ## Screenshots
 
-### about:config (Guided Settings)
-![about:config Guided Settings](docs/screenshots/tab-about-config-guided.png)
+### Layout & Borders (`about:config`)
+![Layout and Borders view](docs/screenshots/layout-borders.png)
 
-### about:config (All Preferences / Custom)
-![about:config All Preferences and Custom](docs/screenshots/tab-about-config-all.png)
+### All Preferences (`about:config`)
+![All Preferences searchable table](docs/screenshots/all-preferences.png)
 
-### userChrome.css
-![userChrome.css](docs/screenshots/tab-user-chrome.png)
+### Library Panel (`userChrome.css`)
+![userChrome.css Library Panel view](docs/screenshots/user-chrome-library.png)
+
+### Pending Changes
+![Pending Changes staged summary](docs/screenshots/pending-changes.png)
 
 ### Raw Files
-![Raw Files](docs/screenshots/tab-raw-files.png)
+![Raw Files syntax-highlighted preview](docs/screenshots/raw-files.png)
 
-### Profiles (profiles.ini)
-![Profiles manager](docs/screenshots/tab-profiles.png)
+### Profiles (`profiles.ini`)
+![Profiles manager view](docs/screenshots/profiles-ini.png)
 
 ## Requirements
 
