@@ -289,37 +289,34 @@ def build_stylesheet() -> str:
         font-size: 12px;
     }}
     QLabel#ChipUser {{
-        background-color: {t["accent"]};
-        color: {t["accent_ink"]};
-        border: 1px solid {t["accent"]};
+        background-color: {t["blue_soft_bg"]};
+        color: {t["blue_soft_fg"]};
+        border: 1px solid {t["blue_soft_border"]};
         border-radius: 4px;
         padding: 3px 10px;
         min-width: 78px;
         font-family: {MONO_FONT_FAMILY};
         font-size: 12px;
-        font-weight: 600;
     }}
     QLabel#ChipUserPrefs {{
-        background-color: {t["accent"]};
-        color: {t["accent_ink"]};
-        border: 1px solid {t["accent"]};
+        background-color: {t["blue_soft_bg"]};
+        color: {t["blue_soft_fg"]};
+        border: 1px solid {t["blue_soft_border"]};
         border-radius: 4px;
         padding: 3px 10px;
         min-width: 78px;
         font-family: {MONO_FONT_FAMILY};
         font-size: 12px;
-        font-weight: 600;
     }}
     QLabel#ChipPending {{
-        background-color: #1c2026;
+        background-color: {t["blue_soft_bg"]};
         color: {t["text_bright"]};
-        border: 1px solid {t["accent"]};
+        border: 1px solid {t["blue_soft_fg"]};
         border-radius: 4px;
         padding: 3px 10px;
         min-width: 78px;
         font-family: {MONO_FONT_FAMILY};
         font-size: 12px;
-        font-weight: 600;
     }}
     QLabel#ChipDrift {{
         background-color: {t["red_soft_bg"]};
