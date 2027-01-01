@@ -27,7 +27,7 @@ from PyQt6.QtWidgets import (
 
 from core.css_catalog import SECTION_LABELS, format_file_css_url, validate_css_color
 from core.models import CloseSide, CssFileData, CssSectionConfig, LibraryTabsFilter
-from ui.theme import THEME
+from ui.theme import THEME, fit_spinbox_width
 from ui.toggle_switch import ToggleSwitch
 
 
@@ -99,12 +99,12 @@ class UserChromeTab(QWidget):
         sw.toggled.connect(self._on_widget_change)
         return sw
 
-    def _spin(self, low: int, high: int, suffix: str, width: int = 116) -> QSpinBox:
+    def _spin(self, low: int, high: int, suffix: str) -> QSpinBox:
         spin = QSpinBox()
         spin.setRange(low, high)
         spin.setSuffix(suffix)
-        spin.setFixedWidth(width)
         spin.setAlignment(Qt.AlignmentFlag.AlignRight)
+        fit_spinbox_width(spin)
         spin.valueChanged.connect(self._on_widget_change)
         return spin
 
@@ -303,8 +303,8 @@ class UserChromeTab(QWidget):
             )
         )
         self._urlbar_blur_cb = self._toggle()
-        self._urlbar_blur_spin = self._spin(0, 40, " px", width=106)
-        self._urlbar_bright_spin = self._spin(20, 100, " %", width=106)
+        self._urlbar_blur_spin = self._spin(0, 40, " px")
+        self._urlbar_bright_spin = self._spin(20, 100, " %")
         vbox.addWidget(
             self._row(
                 "Floating URL bar backdrop blur & brightness",

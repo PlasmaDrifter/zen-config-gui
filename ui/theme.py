@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PyQt6.QtGui import QFont
+from PyQt6.QtGui import QFont, QFontMetrics
+from PyQt6.QtWidgets import QSpinBox
 
 _ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
 
@@ -84,6 +85,20 @@ def make_mono_font(
     font.setPointSizeF(point_size)
     font.setWeight(weight)
     return font
+
+
+def fit_spinbox_width(spin: QSpinBox) -> int:
+    """Size a spinbox compactly to fit its widest possible value and suffix."""
+    lo_text = f"{spin.minimum()}{spin.suffix()}"
+    hi_text = f"{spin.maximum()}{spin.suffix()}"
+    widest = lo_text if len(lo_text) >= len(hi_text) else hi_text
+    mono_px = make_mono_font()
+    mono_px.setPixelSize(15)
+    text_w = QFontMetrics(mono_px).horizontalAdvance(widest)
+    # 8px left pad + 22px right pad + 20px stepper area + borders/internal margin
+    width = max(84, text_w + 68)
+    spin.setFixedWidth(width)
+    return width
 
 
 def build_stylesheet() -> str:
@@ -474,7 +489,8 @@ def build_stylesheet() -> str:
     }}
     QSpinBox {{
         font-family: {MONO_FONT_FAMILY};
-        padding-right: 24px;
+        padding: 4px 8px;
+        padding-right: 22px;
     }}
     QSpinBox::up-button {{
         subcontrol-origin: border;

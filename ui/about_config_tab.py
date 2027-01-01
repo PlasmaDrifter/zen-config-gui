@@ -31,7 +31,7 @@ from core.models import PrefEntry, PrefFileData, PrefSpec, PrefType, PrefValue
 from core.pref_catalog import MEMORY_CACHE_PRESET, PREF_BY_KEY, PREF_CATALOG
 from core.prefs_store import format_pref_value, validate_pref_key
 from ui.custom_pref_dialog import CustomPrefDialog
-from ui.theme import THEME, make_mono_font
+from ui.theme import THEME, fit_spinbox_width, make_mono_font
 from ui.toggle_switch import ToggleSwitch
 
 _UNIT_SUFFIX_RE = re.compile(r"\s+\((px|ms|%|KB)\)$")
@@ -327,8 +327,10 @@ class AboutConfigTab(QWidget):
             spin.setAlignment(Qt.AlignmentFlag.AlignRight)
             if unit:
                 spin.setSuffix(f" {unit}")
+            fit_spinbox_width(spin)
             spin.valueChanged.connect(lambda val, k=spec.key: self._on_control_changed(k, val))
             control = spin
+            ctrl_layout.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             ctrl_layout.addWidget(control)
         row.addWidget(ctrl_wrap)
 
