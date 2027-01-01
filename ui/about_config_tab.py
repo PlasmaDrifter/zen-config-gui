@@ -280,7 +280,7 @@ class AboutConfigTab(QWidget):
         row.addLayout(info_col, stretch=1)
 
         chip_wrap = QWidget()
-        chip_wrap.setFixedWidth(174)
+        chip_wrap.setFixedWidth(210)
         chip_layout = QHBoxLayout(chip_wrap)
         chip_layout.setContentsMargins(0, 0, 0, 0)
         chip_layout.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)

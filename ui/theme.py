@@ -300,9 +300,9 @@ def build_stylesheet() -> str:
         font-weight: 600;
     }}
     QLabel#ChipUserPrefs {{
-        background-color: {t["accent_soft_bg"]};
-        color: {t["accent_soft_fg"]};
-        border: 1px solid {t["accent"]};
+        background-color: #202730;
+        color: {t["text_bright"]};
+        border: 1px solid #4d5d70;
         border-radius: 4px;
         padding: 3px 10px;
         min-width: 78px;
@@ -311,8 +311,8 @@ def build_stylesheet() -> str:
         font-weight: 600;
     }}
     QLabel#ChipPending {{
-        background-color: {t["amber_soft_bg"]};
-        color: {t["amber_soft_fg"]};
+        background-color: #1c2026;
+        color: {t["text_bright"]};
         border: 1px solid {t["accent"]};
         border-radius: 4px;
         padding: 3px 10px;
