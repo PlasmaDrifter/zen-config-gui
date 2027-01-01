@@ -61,6 +61,8 @@ THEME: dict[str, str] = {
     "red_soft_bg": "#311a1b",
     "red_soft_fg": "#f5a3a6",
     "red_soft_border": "#783437",
+    "header_gold": "#f0b35c",
+    "header_gold_line": "#5a4325",
 }
 
 UI_FONT_FAMILY = '"Inter", "Cantarell", "Noto Sans", "Segoe UI", system-ui, sans-serif'
@@ -133,13 +135,13 @@ def build_stylesheet() -> str:
     QFrame#NavGroupHeader {{
         background-color: transparent;
         border: none;
-        border-bottom: 1px solid #2e353f;
+        border-bottom: 1px solid {t["header_gold_line"]};
     }}
     QLabel#NavGroupLabel {{
-        color: {t["blue_soft_fg"]};
+        color: {t["header_gold"]};
         font-size: 12px;
         font-weight: 700;
-        letter-spacing: 1.0px;
+        letter-spacing: 1.1px;
     }}
     QFrame#RailFoot {{
         background-color: transparent;
@@ -186,13 +188,13 @@ def build_stylesheet() -> str:
     QFrame#SectionHeaderRow {{
         background-color: transparent;
         border: none;
-        border-bottom: 1px solid #2e353f;
+        border-bottom: 1px solid {t["header_gold_line"]};
     }}
     QLabel#SectionHeading {{
-        color: {t["blue_soft_fg"]};
+        color: {t["header_gold"]};
         font-size: 13px;
         font-weight: 700;
-        letter-spacing: 0.9px;
+        letter-spacing: 1.0px;
     }}
     QFrame#SettingRow {{
         background-color: transparent;
