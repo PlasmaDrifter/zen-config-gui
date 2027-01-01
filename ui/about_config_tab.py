@@ -1,17 +1,16 @@
-"""about:config tab with categorized guided controls and searchable custom prefs editor."""
+"""about:config workspace with flat hairline section pages and searchable custom prefs table."""
 
 from __future__ import annotations
 
-from typing import cast
+import re
+from collections.abc import Callable
 
 from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
-    QDialogButtonBox,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -20,72 +19,55 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSpinBox,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from core.models import PrefEntry, PrefFileData, PrefSpec, PrefType, PrefValue
-from core.pref_catalog import CATEGORY_ORDER, MEMORY_CACHE_PRESET, PREF_BY_KEY, PREF_CATALOG
-from core.prefs_store import format_pref_value, parse_pref_input, validate_pref_key
+from core.pref_catalog import MEMORY_CACHE_PRESET, PREF_BY_KEY, PREF_CATALOG
+from core.prefs_store import format_pref_value, validate_pref_key
+from ui.custom_pref_dialog import CustomPrefDialog
+from ui.theme import THEME, make_mono_font
+from ui.toggle_switch import ToggleSwitch
+
+_UNIT_SUFFIX_RE = re.compile(r"\s+\((px|ms|%|KB)\)$")
+_FRAME_KEYS = (
+    "zen.theme.content-element-separation",
+    "zen.theme.border-radius",
+    "zen.view.use-single-toolbar",
+    "toolkit.legacyUserProfileCustomizations.stylesheets",
+)
+
+_SECTION_CATEGORIES: dict[str, tuple[str, ...]] = {
+    "layout": ("Stylesheets", "Layout & Borders"),
+    "scrolling": ("Scrolling",),
+    "tabs": ("Tabs & Folders",),
+    "urlbar": ("URL Bar",),
+    "compact": ("Compact Mode",),
+    "glance_media": ("Glance", "Media & Icons", "Animations & Misc"),
+    "transparency": ("Transparency & Performance",),
+    "memory": ("Memory & Cache",),
+}
 
 
-class _CustomPrefDialog(QDialog):
-    """Dialog to add or edit an arbitrary about:config user.js preference."""
+def _split_label_unit(label: str) -> tuple[str, str]:
+    match = _UNIT_SUFFIX_RE.search(label)
+    if not match:
+        return label, ""
+    return label[: match.start()], match.group(1)
 
-    def __init__(
-        self,
-        *,
-        key: str = "",
-        pref_type: PrefType = "bool",
-        value_text: str = "true",
-        parent: QWidget | None = None,
-    ) -> None:
-        super().__init__(parent)
-        self.setWindowTitle("Add / Edit Preference")
-        self.resize(460, 200)
-        self._result: tuple[str, PrefValue] | None = None
 
-        layout = QVBoxLayout(self)
-        grid = QGridLayout()
-        grid.addWidget(QLabel("Preference key:"), 0, 0)
-        self._key_edit = QLineEdit(key)
-        self._key_edit.setPlaceholderText("e.g. mousewheel.min_line_scroll_amount")
-        grid.addWidget(self._key_edit, 0, 1)
-
-        grid.addWidget(QLabel("Type:"), 1, 0)
-        self._type_combo = QComboBox()
-        self._type_combo.addItems(["bool", "int", "str"])
-        self._type_combo.setCurrentText(pref_type)
-        grid.addWidget(self._type_combo, 1, 1)
-
-        grid.addWidget(QLabel("Value:"), 2, 0)
-        self._val_edit = QLineEdit(value_text)
-        grid.addWidget(self._val_edit, 2, 1)
-        layout.addLayout(grid)
-
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok
-        )
-        buttons.accepted.connect(self._validate_and_accept)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
-
-    def _validate_and_accept(self) -> None:
-        try:
-            key = validate_pref_key(self._key_edit.text())
-            ptype = cast(PrefType, self._type_combo.currentText())
-            value = parse_pref_input(self._val_edit.text(), ptype)
-        except ValueError as exc:
-            QMessageBox.warning(self, "Invalid Preference", str(exc))
-            return
-        self._result = (key, value)
-        self.accept()
-
-    def result_pref(self) -> tuple[str, PrefValue] | None:
-        return self._result
+_SOURCE_TEXT_COLORS: dict[str, str] = {
+    "ChipUser": THEME["accent"],
+    "ChipUserPrefs": THEME["accent_soft_fg"],
+    "ChipPrefs": THEME["blue_soft_fg"],
+    "ChipPending": THEME["amber_soft_fg"],
+    "ChipDrift": THEME["red_soft_fg"],
+    "ChipDefault": THEME["text_dim"],
+}
 
 
 class AboutConfigTab(QWidget):
@@ -101,39 +83,40 @@ class AboutConfigTab(QWidget):
         self._pj_map: dict[str, PrefEntry] = {}
         self._is_running = False
         self._favicon_size_hint_px = 0
+        self._search_query = ""
+        self._current_section = "layout"
 
         self._pending_updates: dict[str, PrefValue] = {}
         self._pending_removals: set[str] = set()
         self._widgets: dict[str, tuple[QWidget, QLabel, QPushButton]] = {}
+        self._page_indices: dict[str, int] = {}
         self._suppress = False
 
         self._build_ui()
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
 
-        # Banners
-        self._stylesheet_banner = QFrame()
-        self._stylesheet_banner.setObjectName("BannerWarning")
-        ss_row = QHBoxLayout(self._stylesheet_banner)
-        ss_row.setContentsMargins(10, 8, 10, 8)
-        ss_label = QLabel(
-            "toolkit.legacyUserProfileCustomizations.stylesheets is not enabled. Zen will ignore userChrome.css until enabled and restarted."
+        # Inline status banners (shown only when relevant)
+        banner_box = QVBoxLayout()
+        banner_box.setContentsMargins(0, 12, 0, 0)
+        banner_box.setSpacing(8)
+        self._stylesheet_banner = self._make_banner(
+            "BannerWarning",
+            "toolkit.legacyUserProfileCustomizations.stylesheets is disabled. Zen will ignore userChrome.css until enabled and restarted.",
+            action_text="Enable Stylesheets",
+            on_action=lambda: self.set_pref_value(
+                "toolkit.legacyUserProfileCustomizations.stylesheets", True
+            ),
         )
-        ss_label.setWordWrap(True)
-        ss_row.addWidget(ss_label, stretch=1)
-        ss_btn = QPushButton("Enable Stylesheets")
-        ss_btn.clicked.connect(
-            lambda: self.set_pref_value("toolkit.legacyUserProfileCustomizations.stylesheets", True)
-        )
-        ss_row.addWidget(ss_btn)
-        self._stylesheet_banner.setVisible(False)
-        layout.addWidget(self._stylesheet_banner)
+        banner_box.addWidget(self._stylesheet_banner)
 
         self._dup_banner = QFrame()
         self._dup_banner.setObjectName("BannerInfo")
         dup_row = QHBoxLayout(self._dup_banner)
-        dup_row.setContentsMargins(10, 8, 10, 8)
+        dup_row.setContentsMargins(12, 8, 12, 8)
         self._dup_label = QLabel()
         self._dup_label.setTextFormat(Qt.TextFormat.PlainText)
         self._dup_label.setWordWrap(True)
@@ -143,12 +126,12 @@ class AboutConfigTab(QWidget):
         self._dedup_cb.toggled.connect(lambda _: self.state_changed.emit())
         dup_row.addWidget(self._dedup_cb)
         self._dup_banner.setVisible(False)
-        layout.addWidget(self._dup_banner)
+        banner_box.addWidget(self._dup_banner)
 
         self._svg_hint_banner = QFrame()
         self._svg_hint_banner.setObjectName("BannerInfo")
         svg_row = QHBoxLayout(self._svg_hint_banner)
-        svg_row.setContentsMargins(10, 8, 10, 8)
+        svg_row.setContentsMargins(12, 8, 12, 8)
         self._svg_hint_label = QLabel()
         self._svg_hint_label.setTextFormat(Qt.TextFormat.PlainText)
         self._svg_hint_label.setWordWrap(True)
@@ -159,16 +142,20 @@ class AboutConfigTab(QWidget):
         )
         svg_row.addWidget(svg_btn)
         self._svg_hint_banner.setVisible(False)
-        layout.addWidget(self._svg_hint_banner)
+        banner_box.addWidget(self._svg_hint_banner)
+        layout.addLayout(banner_box)
 
-        # Sub-tabs
-        self._tabs = QTabWidget()
-        self._tabs.addTab(self._build_guided_tab(), "Guided Settings")
-        self._tabs.addTab(self._build_all_prefs_tab(), "All Preferences / Custom")
-        self._tabs.currentChanged.connect(self._on_subtab_changed)
-        layout.addWidget(self._tabs, stretch=1)
+        self._stack = QStackedWidget()
+        for section_id, categories in _SECTION_CATEGORIES.items():
+            page = self._build_section_page(section_id, categories)
+            self._page_indices[section_id] = self._stack.addWidget(page)
+        self._page_indices["all"] = self._stack.addWidget(self._build_all_prefs_page())
+        layout.addWidget(self._stack, stretch=1)
 
-        footer = QHBoxLayout()
+        footer_row = QFrame()
+        footer_row.setObjectName("FooterOptionRow")
+        footer = QHBoxLayout(footer_row)
+        footer.setContentsMargins(4, 10, 4, 10)
         self._clean_prefs_cb = QCheckBox(
             "Also remove reset keys from prefs.js (stopped profiles only)"
         )
@@ -176,60 +163,94 @@ class AboutConfigTab(QWidget):
         self._clean_prefs_cb.toggled.connect(lambda _: self.state_changed.emit())
         footer.addWidget(self._clean_prefs_cb)
         footer.addStretch(1)
-        layout.addLayout(footer)
+        layout.addWidget(footer_row)
 
-    def _build_guided_tab(self) -> QWidget:
+    @staticmethod
+    def _make_banner(
+        object_name: str,
+        text: str,
+        *,
+        action_text: str,
+        on_action: Callable[[], object],
+    ) -> QFrame:
+        frame = QFrame()
+        frame.setObjectName(object_name)
+        row = QHBoxLayout(frame)
+        row.setContentsMargins(12, 8, 12, 8)
+        lbl = QLabel(text)
+        lbl.setWordWrap(True)
+        row.addWidget(lbl, stretch=1)
+        btn = QPushButton(action_text)
+        btn.clicked.connect(on_action)
+        row.addWidget(btn)
+        frame.setVisible(False)
+        return frame
+
+    def _build_section_header(self, title: str, *, action_btn: QPushButton | None = None) -> QFrame:
+        head = QFrame()
+        head.setObjectName("SectionHeaderRow")
+        row = QHBoxLayout(head)
+        row.setContentsMargins(2, 18, 2, 8)
+        lbl = QLabel(title.upper())
+        lbl.setObjectName("SectionHeading")
+        row.addWidget(lbl)
+        row.addStretch(1)
+        if action_btn is not None:
+            row.addWidget(action_btn)
+        return head
+
+    def _build_section_page(self, section_id: str, categories: tuple[str, ...]) -> QWidget:
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         container = QWidget()
         vbox = QVBoxLayout(container)
-        vbox.setSpacing(10)
+        vbox.setContentsMargins(0, 0, 8, 18)
+        vbox.setSpacing(0)
 
-        for category in CATEGORY_ORDER:
-            specs = [spec for spec in PREF_CATALOG if spec.category == category]
-            if not specs:
-                continue
-            card = QFrame()
-            card.setObjectName("Card")
-            card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(14, 12, 14, 12)
-            card_layout.setSpacing(8)
-
-            hdr = QHBoxLayout()
-            title = QLabel(category)
-            title.setStyleSheet("font-size: 16px; font-weight: 600;")
-            hdr.addWidget(title)
-            hdr.addStretch(1)
-            if category == "Memory & Cache":
-                preset_btn = QPushButton("Apply Memory Preset")
-                preset_btn.clicked.connect(self._apply_memory_preset)
-                hdr.addWidget(preset_btn)
-            card_layout.addLayout(hdr)
-
-            for spec in specs:
-                card_layout.addLayout(self._build_spec_row(spec))
-
-            vbox.addWidget(card)
+        if section_id == "layout":
+            frame_specs = [PREF_BY_KEY[k] for k in _FRAME_KEYS if k in PREF_BY_KEY]
+            other_specs = [
+                spec
+                for spec in PREF_CATALOG
+                if spec.category in categories and spec.key not in _FRAME_KEYS
+            ]
+            vbox.addWidget(self._build_section_header("Frame & Toolbar"))
+            for spec in frame_specs:
+                vbox.addWidget(self._build_spec_row(spec))
+            if other_specs:
+                vbox.addWidget(self._build_section_header("Appearance & Troubleshooting"))
+                for spec in other_specs:
+                    vbox.addWidget(self._build_spec_row(spec))
+        else:
+            for category in categories:
+                specs = [spec for spec in PREF_CATALOG if spec.category == category]
+                if not specs:
+                    continue
+                action_btn: QPushButton | None = None
+                if category == "Memory & Cache":
+                    action_btn = QPushButton("Apply Memory Preset")
+                    action_btn.clicked.connect(self._apply_memory_preset)
+                vbox.addWidget(self._build_section_header(category, action_btn=action_btn))
+                for spec in specs:
+                    vbox.addWidget(self._build_spec_row(spec))
 
         vbox.addStretch(1)
         scroll.setWidget(container)
         return scroll
 
-    def _build_spec_row(self, spec: PrefSpec) -> QHBoxLayout:
-        row = QHBoxLayout()
-        row.setSpacing(10)
+    def _build_spec_row(self, spec: PrefSpec) -> QFrame:
+        row_frame = QFrame()
+        row_frame.setObjectName("SettingRow")
+        row = QHBoxLayout(row_frame)
+        row.setContentsMargins(4, 14, 4, 14)
+        row.setSpacing(16)
 
+        clean_label, unit = _split_label_unit(spec.label)
         info_col = QVBoxLayout()
-        info_col.setSpacing(1)
-        label_row = QHBoxLayout()
-        label_row.setSpacing(6)
-        name_lbl = QLabel(spec.label)
-        label_row.addWidget(name_lbl)
-        badge = QLabel("default")
-        badge.setObjectName("PillInfo")
-        label_row.addWidget(badge)
-        label_row.addStretch(1)
-        info_col.addLayout(label_row)
+        info_col.setSpacing(2)
+        name_lbl = QLabel(clean_label)
+        name_lbl.setObjectName("RowTitle")
+        info_col.addWidget(name_lbl)
 
         key_lbl = QLabel(spec.key)
         key_lbl.setObjectName("KeyBadge")
@@ -239,31 +260,49 @@ class AboutConfigTab(QWidget):
         if spec.inverted_bool_label:
             desc_text = f"{desc_text} ({spec.inverted_bool_label})"
         desc_lbl = QLabel(desc_text)
-        desc_lbl.setObjectName("MutedLabel")
+        desc_lbl.setObjectName("RowDesc")
         desc_lbl.setWordWrap(True)
         info_col.addWidget(desc_lbl)
         row.addLayout(info_col, stretch=1)
 
+        chip_wrap = QWidget()
+        chip_wrap.setFixedWidth(154)
+        chip_layout = QHBoxLayout(chip_wrap)
+        chip_layout.setContentsMargins(0, 0, 0, 0)
+        chip_layout.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        badge = QLabel("default")
+        badge.setObjectName("ChipDefault")
+        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        chip_layout.addWidget(badge)
+        row.addWidget(chip_wrap)
+
+        ctrl_wrap = QWidget()
+        ctrl_wrap.setFixedWidth(174)
+        ctrl_layout = QHBoxLayout(ctrl_wrap)
+        ctrl_layout.setContentsMargins(0, 0, 0, 0)
+
         control: QWidget
         if spec.pref_type == "bool":
-            cb = QCheckBox("Enabled")
-            cb.toggled.connect(lambda checked, k=spec.key: self._on_control_changed(k, checked))
-            control = cb
+            ctrl_layout.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            sw = ToggleSwitch()
+            sw.setAccessibleName(clean_label)
+            sw.toggled.connect(lambda checked, k=spec.key: self._on_control_changed(k, checked))
+            control = sw
+            ctrl_layout.addWidget(control)
         elif spec.pref_type == "str":
             if spec.choices:
                 combo = QComboBox()
                 combo.setEditable(True)
                 combo.addItems(list(spec.choices))
-                combo.setMinimumWidth(160)
                 combo.currentTextChanged.connect(
                     lambda val, k=spec.key: self._on_control_changed(k, val.strip())
                 )
                 control = combo
             else:
                 line = QLineEdit()
-                line.setMinimumWidth(160)
                 line.textChanged.connect(lambda val, k=spec.key: self._on_control_changed(k, val))
                 control = line
+            ctrl_layout.addWidget(control)
         else:
             spin = QSpinBox()
             spin.setRange(
@@ -271,38 +310,50 @@ class AboutConfigTab(QWidget):
                 spec.max_val if spec.max_val is not None else 10000000,
             )
             spin.setSingleStep(spec.step)
-            spin.setMinimumWidth(110)
+            spin.setAlignment(Qt.AlignmentFlag.AlignRight)
+            if unit:
+                spin.setSuffix(f" {unit}")
             spin.valueChanged.connect(lambda val, k=spec.key: self._on_control_changed(k, val))
             control = spin
-        row.addWidget(control)
+            ctrl_layout.addWidget(control)
+        row.addWidget(ctrl_wrap)
 
         reset_btn = QPushButton("Reset")
+        reset_btn.setObjectName("ResetButton")
+        reset_btn.setFixedWidth(68)
         reset_btn.setToolTip("Remove override from user.js (and prefs.js if stopped and enabled)")
         reset_btn.clicked.connect(lambda _, k=spec.key: self.reset_pref(k))
         row.addWidget(reset_btn)
 
         self._widgets[spec.key] = (control, badge, reset_btn)
-        return row
+        return row_frame
 
-    def _build_all_prefs_tab(self) -> QWidget:
+    def _build_all_prefs_page(self) -> QWidget:
         widget = QWidget()
         layout = QVBoxLayout(widget)
+        layout.setContentsMargins(0, 14, 0, 0)
+        layout.setSpacing(12)
 
         controls = QHBoxLayout()
-        self._search_edit = QLineEdit()
-        self._search_edit.setPlaceholderText("Filter preferences by key or value...")
-        self._search_edit.textChanged.connect(self._refresh_table)
-        controls.addWidget(self._search_edit, stretch=1)
+        controls.setSpacing(8)
+        filter_lbl = QLabel("Source")
+        filter_lbl.setObjectName("MutedLabel")
+        controls.addWidget(filter_lbl)
 
         self._source_filter = QComboBox()
+        self._source_filter.setFixedWidth(160)
         self._source_filter.addItems(
             ["All", "In user.js", "In prefs.js", "Curated", "Pending edits"]
         )
         self._source_filter.currentIndexChanged.connect(self._refresh_table)
         controls.addWidget(self._source_filter)
 
+        self._count_label = QLabel("")
+        self._count_label.setObjectName("KeyBadge")
+        controls.addWidget(self._count_label)
+        controls.addStretch(1)
+
         add_btn = QPushButton("Add Custom Pref...")
-        add_btn.setObjectName("PrimaryButton")
         add_btn.clicked.connect(self._on_add_custom)
         controls.addWidget(add_btn)
 
@@ -317,9 +368,10 @@ class AboutConfigTab(QWidget):
 
         self._table = QTableWidget(0, 4)
         self._table.setHorizontalHeaderLabels(
-            ["Preference Key", "Effective Value", "Type", "Source"]
+            ["PREFERENCE KEY", "EFFECTIVE VALUE", "TYPE", "SOURCE"]
         )
         self._table.setAlternatingRowColors(True)
+        self._table.setShowGrid(False)
         self._table.setWordWrap(False)
         self._table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
@@ -328,11 +380,13 @@ class AboutConfigTab(QWidget):
         vheader = self._table.verticalHeader()
         if vheader is not None:
             vheader.setVisible(False)
+            vheader.setDefaultSectionSize(34)
         self._table.cellDoubleClicked.connect(lambda *_: self._on_edit_selected())
         header = self._table.horizontalHeader()
         if header is not None:
             header.setMinimumSectionSize(60)
             header.setStretchLastSection(False)
+            header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
             header.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
             header.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
@@ -343,14 +397,23 @@ class AboutConfigTab(QWidget):
         layout.addWidget(self._table, stretch=1)
         return widget
 
-    def focus_search(self) -> None:
-        """Switch to All Preferences sub-tab and focus the search filter input."""
-        self._tabs.setCurrentIndex(1)
-        self._search_edit.setFocus()
-        self._search_edit.selectAll()
+    def set_section(self, section_id: str) -> None:
+        """Switch visible preference category page or All Preferences table."""
+        idx = self._page_indices.get(section_id)
+        if idx is None:
+            return
+        self._current_section = section_id
+        self._stack.setCurrentIndex(idx)
+        if section_id == "all":
+            self._refresh_table()
 
-    def _on_subtab_changed(self, index: int) -> None:
-        if index == 1:
+    def current_section(self) -> str:
+        return self._current_section
+
+    def set_search_query(self, query: str) -> None:
+        """Update the All Preferences filter text from the workspace header search input."""
+        self._search_query = query
+        if self._current_section == "all":
             self._refresh_table()
 
     def load_data(
@@ -401,7 +464,6 @@ class AboutConfigTab(QWidget):
         self.state_changed.emit()
 
     def effective_value(self, key: str) -> PrefValue | None:
-        """Return the effective value considering pending edits, user.js, and prefs.js."""
         if key in self._pending_removals:
             return None
         if key in self._pending_updates:
@@ -409,7 +471,6 @@ class AboutConfigTab(QWidget):
         return self.baseline_value(key)
 
     def baseline_value(self, key: str) -> PrefValue | None:
-        """Return the loaded on-disk value (user.js winning over prefs.js) without pending edits."""
         uj_entry = self._uj_map.get(key)
         if uj_entry is not None:
             return uj_entry.value
@@ -419,20 +480,17 @@ class AboutConfigTab(QWidget):
         return None
 
     def baseline_map(self) -> dict[str, PrefValue]:
-        """Return combined loaded on-disk values for staged diff summaries."""
         merged: dict[str, PrefValue] = {k: e.value for k, e in self._pj_map.items()}
         for k, e in self._uj_map.items():
             merged[k] = e.value
         return merged
 
     def duplicate_keys(self) -> tuple[str, ...]:
-        """Return duplicate keys detected in user.js when dedup is enabled."""
         if self._user_js is not None and self._dedup_cb.isChecked():
             return self._user_js.duplicates
         return ()
 
     def stylesheets_enabled(self) -> bool:
-        """Return True if toolkit.legacyUserProfileCustomizations.stylesheets resolves True."""
         return self.effective_value("toolkit.legacyUserProfileCustomizations.stylesheets") is True
 
     def pending_updates(self) -> dict[str, PrefValue]:
@@ -462,7 +520,6 @@ class AboutConfigTab(QWidget):
         return count
 
     def managed_effective_prefs(self) -> dict[str, PrefValue]:
-        """Return all effective curated + user.js prefs for copying to another profile."""
         result: dict[str, PrefValue] = {}
         for key, entry in self._uj_map.items():
             if key not in self._pending_removals:
@@ -484,35 +541,36 @@ class AboutConfigTab(QWidget):
         self._pending_updates[key] = value
         self._refresh_single_badge(key)
         self._refresh_banners()
-        if self._tabs.currentIndex() == 1:
+        if self._current_section == "all":
             self._refresh_table()
         self.state_changed.emit()
 
-    def _source_label(self, key: str) -> tuple[str, bool]:
+    def _source_info(self, key: str) -> tuple[str, str, str]:
         in_uj = key in self._uj_map
         in_pj = key in self._pj_map
         if key in self._pending_removals:
-            return "pending reset", True
+            return "pending reset", "ChipDrift", "Staged for reset/removal on Apply"
         if key in self._pending_updates:
-            return "pending edit", False
+            return "pending edit", "ChipPending", "Staged in-memory edit waiting for Apply"
         if in_uj and in_pj and self._uj_map[key].value != self._pj_map[key].value:
-            return "drift (user.js != prefs.js)", True
+            return "drift", "ChipDrift", "drift (user.js != prefs.js)"
         if in_uj and in_pj:
-            return "user.js + prefs.js", False
+            return "user.js + prefs.js", "ChipUserPrefs", "Present in both user.js and prefs.js"
         if in_uj:
-            return "user.js", False
+            return "user.js", "ChipUser", "Enforced on startup via user.js"
         if in_pj:
-            return "prefs.js", False
-        return "default", False
+            return "prefs.js", "ChipPrefs", "Stored in runtime prefs.js"
+        return "default", "ChipDefault", "Browser default (unset in user.js and prefs.js)"
 
     def _refresh_single_badge(self, key: str) -> None:
         bundle = self._widgets.get(key)
         if bundle is None:
             return
         _, badge, reset_btn = bundle
-        label, warn = self._source_label(key)
+        label, obj_name, tooltip = self._source_info(key)
         badge.setText(label)
-        badge.setObjectName("PillDrift" if warn else "PillInfo")
+        badge.setObjectName(obj_name)
+        badge.setToolTip(tooltip)
         style = badge.style()
         if style is not None:
             style.unpolish(badge)
@@ -548,7 +606,7 @@ class AboutConfigTab(QWidget):
                 control, _, _ = bundle
                 eff = self.effective_value(spec.key)
                 display_val = spec.default_value if eff is None else eff
-                if isinstance(control, QCheckBox):
+                if isinstance(control, ToggleSwitch):
                     control.setChecked(bool(display_val))
                 elif isinstance(control, QComboBox):
                     control.setCurrentText(str(display_val) if display_val is not None else "")
@@ -563,17 +621,15 @@ class AboutConfigTab(QWidget):
         finally:
             self._suppress = False
         self._refresh_banners()
-        if self._tabs.currentIndex() == 1:
+        if self._current_section == "all":
             self._refresh_table()
 
     @staticmethod
     def _truncate_display(text: str, limit: int = 120) -> str:
-        if len(text) <= limit:
-            return text
-        return f"{text[:limit]}..."
+        return text if len(text) <= limit else f"{text[:limit]}..."
 
     def _refresh_table(self) -> None:
-        query = self._search_edit.text().strip().lower()
+        query = self._search_query.strip().lower()
         filt = self._source_filter.currentText()
         all_keys = sorted(
             set(self._uj_map)
@@ -583,7 +639,7 @@ class AboutConfigTab(QWidget):
             | set(self._pending_removals)
         )
 
-        rows: list[tuple[str, str, str, str]] = []
+        rows: list[tuple[str, str, str, str, str]] = []
         for key in all_keys:
             if filt == "In user.js" and key not in self._uj_map:
                 continue
@@ -615,26 +671,39 @@ class AboutConfigTab(QWidget):
                 if key in PREF_BY_KEY
                 else "-"
             )
-            src, _ = self._source_label(key)
-            rows.append((key, raw_val_text, ptype, src))
+            label, chip_name, tip = self._source_info(key)
+            src_label = "drift (user.js != prefs.js)" if tip.startswith("drift") else label
+            rows.append((key, raw_val_text, ptype, src_label, chip_name))
 
+        mono_font = make_mono_font(9.5)
+        self._count_label.setText(f"{len(rows)} entries")
         self._table.setUpdatesEnabled(False)
         self._table.blockSignals(True)
         try:
             self._table.setRowCount(len(rows))
-            for idx, (key, raw_val_text, ptype, src) in enumerate(rows):
+            for idx, (key, raw_val_text, ptype, src_label, chip_name) in enumerate(rows):
                 key_item = QTableWidgetItem(key)
                 key_item.setData(Qt.ItemDataRole.UserRole, key)
                 key_item.setToolTip(key)
+                key_item.setFont(mono_font)
                 self._table.setItem(idx, 0, key_item)
 
                 display_val = self._truncate_display(raw_val_text, 120)
                 val_item = QTableWidgetItem(display_val)
+                val_item.setFont(mono_font)
                 if len(raw_val_text) > 120:
                     val_item.setToolTip(self._truncate_display(raw_val_text, 400))
                 self._table.setItem(idx, 1, val_item)
-                self._table.setItem(idx, 2, QTableWidgetItem(ptype))
-                self._table.setItem(idx, 3, QTableWidgetItem(src))
+                type_item = QTableWidgetItem(ptype)
+                type_item.setFont(mono_font)
+                type_item.setForeground(QColor(THEME["text_muted"]))
+                self._table.setItem(idx, 2, type_item)
+                src_item = QTableWidgetItem(src_label)
+                src_item.setFont(mono_font)
+                src_item.setForeground(
+                    QColor(_SOURCE_TEXT_COLORS.get(chip_name, THEME["text_dim"]))
+                )
+                self._table.setItem(idx, 3, src_item)
         finally:
             self._table.blockSignals(False)
             self._table.setUpdatesEnabled(True)
@@ -650,7 +719,7 @@ class AboutConfigTab(QWidget):
         return str(data) if data else None
 
     def _on_add_custom(self) -> None:
-        dlg = _CustomPrefDialog(parent=self)
+        dlg = CustomPrefDialog(parent=self)
         if dlg.exec() != dlg.DialogCode.Accepted:
             return
         res = dlg.result_pref()
@@ -682,7 +751,7 @@ class AboutConfigTab(QWidget):
             if eff is not None
             else ""
         )
-        dlg = _CustomPrefDialog(key=key, pref_type=ptype, value_text=val_text, parent=self)
+        dlg = CustomPrefDialog(key=key, pref_type=ptype, value_text=val_text, parent=self)
         if dlg.exec() != dlg.DialogCode.Accepted:
             return
         res = dlg.result_pref()

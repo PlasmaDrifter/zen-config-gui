@@ -1,0 +1,256 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-31T18:00:00Z",
+  "title": "Design System: Zen Config GUI",
+  "extensions": {
+    "colorMeta": {
+      "workspace-ground": {
+        "role": "neutral",
+        "displayName": "Workspace Ground",
+        "canonical": "#121417",
+        "tonalRamp": [
+          "#0b0c0e",
+          "#121417",
+          "#1e2126",
+          "#2f343c",
+          "#474f5a",
+          "#6e7784",
+          "#a4acb7",
+          "#e3e6ea"
+        ]
+      },
+      "sidebar-rail": {
+        "role": "neutral",
+        "displayName": "Sidebar Rail",
+        "canonical": "#1b1e22",
+        "tonalRamp": [
+          "#101215",
+          "#1b1e22",
+          "#282c32",
+          "#3a4048",
+          "#535b66",
+          "#78818d",
+          "#aab1ba",
+          "#e5e8ec"
+        ]
+      },
+      "signal-amber": {
+        "role": "primary",
+        "displayName": "Signal Amber",
+        "canonical": "#f07c41",
+        "tonalRamp": [
+          "#3a1b0c",
+          "#662f14",
+          "#994820",
+          "#cc622d",
+          "#f07c41",
+          "#f6a073",
+          "#fac7ab",
+          "#fde9de"
+        ]
+      },
+      "prefs-blue-bg": {
+        "role": "secondary",
+        "displayName": "Prefs Steel Blue",
+        "canonical": "#1f2a36",
+        "tonalRamp": [
+          "#121820",
+          "#1f2a36",
+          "#2c3d4f",
+          "#3f5872",
+          "#597b9e",
+          "#7ea1c4",
+          "#acc6e0",
+          "#e3edf7"
+        ]
+      },
+      "stopped-green-bg": {
+        "role": "secondary",
+        "displayName": "Stopped Moss Green",
+        "canonical": "#17271d",
+        "tonalRamp": [
+          "#0e1711",
+          "#17271d",
+          "#243d2d",
+          "#345941",
+          "#4b7f5d",
+          "#6ca680",
+          "#9bc9ab",
+          "#dff0e5"
+        ]
+      },
+      "drift-red-bg": {
+        "role": "secondary",
+        "displayName": "Drift Crimson",
+        "canonical": "#311a1b",
+        "tonalRamp": [
+          "#1e1010",
+          "#311a1b",
+          "#4a2729",
+          "#69373a",
+          "#8f4e52",
+          "#b87276",
+          "#dba2a5",
+          "#f4dfe0"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "page-title": {
+        "displayName": "Page Title",
+        "purpose": "Workspace view heading without eyebrows."
+      },
+      "brand-name": {
+        "displayName": "Brand Name",
+        "purpose": "Left-rail application title."
+      },
+      "body": {
+        "displayName": "Row Title / Body",
+        "purpose": "Primary label for guided preference rows."
+      },
+      "subtitle": {
+        "displayName": "Subtitle",
+        "purpose": "One-line operational summary under headings."
+      },
+      "section-label": {
+        "displayName": "Section Label",
+        "purpose": "Uppercase hairline group heading."
+      },
+      "mono-key": {
+        "displayName": "Mono Key & Value",
+        "purpose": "Preference keys, CSS selectors, spinboxes, editors."
+      },
+      "mono-chip": {
+        "displayName": "Mono Chip",
+        "purpose": "Centered provenance chip text."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "state-toggle",
+        "value": "instant",
+        "purpose": "Desktop PyQt6 widgets repaint immediately for responsive zero-lag interaction."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "min-window",
+        "value": "1100px"
+      },
+      {
+        "name": "default-window",
+        "value": "1360px"
+      },
+      {
+        "name": "review-window",
+        "value": "1440px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Sole solid amber commit action inside the sticky 64px bottom bar.",
+      "html": "<button class=\"ds-btn-primary\">Review Diff &amp; Apply</button>",
+      "css": ".ds-btn-primary { background: #f07c41; color: #121417; border: 1px solid #f07c41; border-radius: 6px; padding: 7px 16px; font: 600 13px system-ui, sans-serif; } .ds-btn-primary:hover { background: #f58e59; border-color: #f58e59; } .ds-btn-primary:active { background: #d86931; border-color: #d86931; } .ds-btn-primary:focus-visible { outline: 2px solid #f3f4f6; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Accent Button",
+      "kind": "button",
+      "refersTo": "button-secondary-accent",
+      "description": "Outlined amber action such as Set as Default that never competes with the bottom Apply bar.",
+      "html": "<button class=\"ds-btn-sec-accent\">Set as Default</button>",
+      "css": ".ds-btn-sec-accent { background: #2b1d16; color: #f7a97e; border: 1px solid #7c4123; border-radius: 6px; padding: 7px 14px; font: 600 13px system-ui, sans-serif; } .ds-btn-sec-accent:hover { background: #36241b; border-color: #f07c41; color: #f3f4f6; } .ds-btn-sec-accent:active { background: #14171a; } .ds-btn-sec-accent:focus-visible { outline: 1px solid #667382; }"
+    },
+    {
+      "name": "Reset Button",
+      "kind": "button",
+      "refersTo": "button-reset",
+      "description": "Per-row reset action with sharp dimming when disabled.",
+      "html": "<button class=\"ds-btn-reset\">Reset</button>",
+      "css": ".ds-btn-reset { background: transparent; color: #949ca6; border: 1px solid #2b3036; border-radius: 5px; padding: 5px 8px; font: 500 12px system-ui, sans-serif; min-width: 68px; } .ds-btn-reset:hover { background: #20242a; border-color: #464e59; color: #f3f4f6; } .ds-btn-reset:active { background: #14171a; } .ds-btn-reset:focus-visible { outline: 1px solid #667382; }"
+    },
+    {
+      "name": "Source Chip Set",
+      "kind": "chip",
+      "refersTo": "chip-user",
+      "description": "Hollow, tinted, and solid provenance chips for default, prefs.js, and user.js.",
+      "html": "<div class=\"ds-chips\"><span class=\"ds-chip ds-chip-default\">default</span><span class=\"ds-chip ds-chip-prefs\">prefs.js</span><span class=\"ds-chip ds-chip-user\">user.js</span></div>",
+      "css": ".ds-chips { display: flex; gap: 8px; } .ds-chip { display: inline-flex; justify-content: center; min-width: 68px; padding: 3px 10px; border-radius: 4px; font: 600 11px ui-monospace, monospace; } .ds-chip-default { background: transparent; color: #949ca6; border: 1px solid #343a42; font-weight: 400; } .ds-chip-prefs { background: #1f2a36; color: #9bc3e8; border: 1px solid #31485f; font-weight: 400; } .ds-chip-user { background: #f07c41; color: #121417; border: 1px solid #f07c41; }"
+    },
+    {
+      "name": "Active Nav Item",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Left-rail item with rounded active highlight and painted amber indicator dot.",
+      "html": "<div class=\"ds-nav-active\"><span>Layout &amp; Borders</span><span class=\"ds-dot\"></span></div>",
+      "css": ".ds-nav-active { display: flex; align-items: center; justify-content: space-between; height: 27px; width: 236px; padding: 0 10px; border-radius: 6px; background: #262b31; color: #f3f4f6; font: 600 13px system-ui, sans-serif; } .ds-dot { width: 6px; height: 6px; border-radius: 50%; background: #f07c41; }"
+    },
+    {
+      "name": "Capsule Toggle Switch",
+      "kind": "custom",
+      "refersTo": "input-control",
+      "description": "Painted 36x20 boolean switch with right-aligned On/Off label.",
+      "html": "<button class=\"ds-toggle\" aria-checked=\"true\"><span>On</span><span class=\"ds-track\"><span class=\"ds-knob\"></span></span></button>",
+      "css": ".ds-toggle { display: inline-flex; align-items: center; gap: 8px; background: transparent; border: none; color: #e6e8eb; font: 500 12.5px system-ui, sans-serif; } .ds-track { width: 36px; height: 20px; border-radius: 9999px; background: #f07c41; position: relative; display: inline-block; } .ds-knob { width: 14px; height: 14px; border-radius: 50%; background: #f8fafc; position: absolute; top: 3px; right: 3px; } .ds-toggle:hover .ds-track { background: #f58e59; } .ds-toggle:focus-visible .ds-track { outline: 1.5px solid #f3f4f6; outline-offset: 2px; }"
+    },
+    {
+      "name": "Profile Status Pills",
+      "kind": "chip",
+      "refersTo": "status-pill-stopped",
+      "description": "Live profile safety status pills displayed in the left-rail Active Profile box.",
+      "html": "<div class=\"ds-pills\"><span class=\"ds-pill-stopped\">Stopped</span><span class=\"ds-pill-running\">Running (PID 4210)</span></div>",
+      "css": ".ds-pills { display: flex; gap: 8px; } .ds-pill-stopped { background: #17271d; color: #8bd4a3; border: 1px solid #3f6a4d; border-radius: 10px; padding: 2px 8px; font: 600 11px system-ui, sans-serif; } .ds-pill-running { background: #2b1d16; color: #f7a97e; border: 1px solid #7c4123; border-radius: 10px; padding: 2px 8px; font: 600 11px system-ui, sans-serif; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Anodized Spec",
+    "overview": "Zen Config GUI behaves like a calibrated dark-anodized desktop instrument rather than a stack of web cards or nested tab dialogs. A persistent charcoal navigation rail anchors profile state and view switching on the left, while the main matte-slate workspace renders every preference and CSS rule as a single-column hairline row aligned to shared vertical columns.\n\nVisual energy stays deliberately restrained so signal amber always carries operational meaning: active navigation dots, live pending change counts, user.js-enforced entries, enabled capsule switches, and the sole Review Diff & Apply commit button in the sticky bottom bar. Nested bordered cards, decorative blurs, gradients, and emoji glyphs are intentionally absent.",
+    "keyCharacteristics": [
+      "Persistent 264px matte charcoal rail grouping about:config, Stylesheets, and Workspace with zero vertical scroll needed at 1440x900.",
+      "Single-column hairline setting rows (Info | Source chip | Control | Reset) instead of nested card boxes.",
+      "Distinct hollow (default), tinted blue (prefs.js), and solid amber (user.js) source chips readable without relying on color alone.",
+      "Flush right-aligned tabular monospace units (px, ms, %, KB, vh) with custom vector chevrons and checkmarks.",
+      "One sticky 64px bottom action bar owning the sole solid amber commit button (Review Diff & Apply)."
+    ],
+    "rules": [
+      {
+        "name": "The One Commit Button Rule",
+        "section": "colors",
+        "body": "Reserve solid Signal Amber button fill strictly for Review Diff & Apply in the sticky bottom bar; secondary primary actions inside individual tabs (such as Set as Default on Profiles (ini)) use the outlined SecondaryAccentButton treatment so two solid amber buttons never compete on screen."
+      },
+      {
+        "name": "The Provenance Shape Rule",
+        "section": "colors",
+        "body": "Encode preference origin using three visually distinct treatments (hollow outline for default, tinted steel blue for prefs.js, solid amber fill for user.js) plus explicit text so state never depends on hue alone."
+      },
+      {
+        "name": "The Hairline Over Boxes Rule",
+        "section": "elevation",
+        "body": "Never nest bordered cards inside scrollable workspace views; stack rows flat with bottom #1f242a hairlines so alignment columns carry the structure."
+      }
+    ],
+    "dos": [
+      "Do keep every setting row flat on #121417 separated only by 1px solid #1f242a bottom hairlines.",
+      "Do keep all 16 sidebar destinations visible at 1440x900 without triggering a rail scrollbar.",
+      "Do render preference keys, CSS selectors, spinbox numbers, and table values in monospace with unit suffixes right-aligned.",
+      "Do show explicit vector SVGs (check-dark.svg, chevron-down.svg, chevron-up.svg) inside styled Qt checkboxes, dropdowns, and spinboxes.",
+      "Do clear initial widget focus on startup so the profile dropdown does not display a stray focus border at launch."
+    ],
+    "donts": [
+      "Don't place nested bordered cards inside scrollable setting pages or tabs.",
+      "Don't add eyebrow or kicker labels above 24px workspace page titles.",
+      "Don't place a second solid #f07c41 primary button on any screen that already displays the sticky Review Diff & Apply bar.",
+      "Don't use Unicode symbols or emojis in place of painted dots or SVG icons.",
+      "Don't revert to ResizeToContents on the All Preferences table or remove 120-character display truncation."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "48cdeba23356722ff53d8a221156379161cc7792d2e441fb2a14de2047818e09"
+  }
+}

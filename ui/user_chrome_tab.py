@@ -1,4 +1,4 @@
-"""userChrome.css tab with guided visual controls and icon file:// URI helper."""
+"""userChrome.css workspace with hairline section pages and icon file:// URI helper."""
 
 from __future__ import annotations
 
@@ -10,24 +10,25 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
-    QCheckBox,
     QColorDialog,
     QComboBox,
     QFileDialog,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
     QScrollArea,
     QSpinBox,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from core.css_catalog import SECTION_LABELS, format_file_css_url, validate_css_color
 from core.models import CloseSide, CssFileData, CssSectionConfig, LibraryTabsFilter
+from ui.theme import THEME
+from ui.toggle_switch import ToggleSwitch
 
 
 class UserChromeTab(QWidget):
@@ -42,18 +43,25 @@ class UserChromeTab(QWidget):
         self._file_data: CssFileData | None = None
         self._config = CssSectionConfig()
         self._suppress = False
+        self._page_indices: dict[str, int] = {}
         self._build_ui()
 
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
 
-        # Banners
+        banner_box = QVBoxLayout()
+        banner_box.setContentsMargins(0, 12, 0, 0)
+        banner_box.setSpacing(8)
+
         self._ss_banner = QFrame()
         self._ss_banner.setObjectName("BannerWarning")
         ss_row = QHBoxLayout(self._ss_banner)
-        ss_row.setContentsMargins(10, 8, 10, 8)
+        ss_row.setContentsMargins(12, 8, 12, 8)
         ss_lbl = QLabel(
-            "Stylesheets are currently disabled in about:config for this profile. userChrome.css rules will not load until enabled."
+            "Stylesheets are currently disabled in about:config for this profile. "
+            "userChrome.css rules will not load until enabled."
         )
         ss_lbl.setWordWrap(True)
         ss_row.addWidget(ss_lbl, stretch=1)
@@ -61,120 +69,196 @@ class UserChromeTab(QWidget):
         ss_btn.clicked.connect(self.enable_stylesheets_requested.emit)
         ss_row.addWidget(ss_btn)
         self._ss_banner.setVisible(False)
-        outer.addWidget(self._ss_banner)
+        banner_box.addWidget(self._ss_banner)
 
         self._adopt_banner = QFrame()
         self._adopt_banner.setObjectName("BannerInfo")
         adopt_row = QHBoxLayout(self._adopt_banner)
-        adopt_row.setContentsMargins(10, 8, 10, 8)
+        adopt_row.setContentsMargins(12, 8, 12, 8)
         self._adopt_label = QLabel()
         self._adopt_label.setTextFormat(Qt.TextFormat.PlainText)
         self._adopt_label.setWordWrap(True)
         adopt_row.addWidget(self._adopt_label, stretch=1)
         self._adopt_banner.setVisible(False)
-        outer.addWidget(self._adopt_banner)
+        banner_box.addWidget(self._adopt_banner)
+        outer.addLayout(banner_box)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        content = QWidget()
-        vbox = QVBoxLayout(content)
-        vbox.setSpacing(10)
+        self._stack = QStackedWidget()
+        pages = (
+            ("css_toolbar", self._build_toolbar_icons_page()),
+            ("css_urlbar", self._build_urlbar_tabs_page()),
+            ("css_library", self._build_library_page()),
+            ("css_visibility", self._build_visibility_offsets_page()),
+        )
+        for sid, widget in pages:
+            self._page_indices[sid] = self._stack.addWidget(widget)
+        outer.addWidget(self._stack, stretch=1)
 
-        vbox.addWidget(self._build_toolbar_icons_card())
-        vbox.addWidget(self._build_offsets_card())
-        vbox.addWidget(self._build_urlbar_tabs_card())
-        vbox.addWidget(self._build_library_card())
-        vbox.addWidget(self._build_hide_elements_card())
-        vbox.addStretch(1)
+    def _toggle(self) -> ToggleSwitch:
+        sw = ToggleSwitch()
+        sw.toggled.connect(self._on_widget_change)
+        return sw
 
-        scroll.setWidget(content)
-        outer.addWidget(scroll, stretch=1)
+    def _spin(self, low: int, high: int, suffix: str, width: int = 96) -> QSpinBox:
+        spin = QSpinBox()
+        spin.setRange(low, high)
+        spin.setSuffix(suffix)
+        spin.setFixedWidth(width)
+        spin.setAlignment(Qt.AlignmentFlag.AlignRight)
+        spin.valueChanged.connect(self._on_widget_change)
+        return spin
+
+    def _color_pair(
+        self, default: str = "", *, width: int = 164, allow_alpha: bool = True
+    ) -> tuple[QLineEdit, QPushButton]:
+        edit = QLineEdit(default)
+        edit.setFixedWidth(width)
+        edit.textChanged.connect(self._on_widget_change)
+        btn = QPushButton("Pick")
+        btn.setFixedWidth(68)
+        btn.clicked.connect(lambda: self._pick_color(edit, allow_alpha=allow_alpha))
+        return edit, btn
 
     @staticmethod
-    def _card(title: str) -> tuple[QFrame, QVBoxLayout]:
+    def _page_vbox() -> QVBoxLayout:
+        vbox = QVBoxLayout()
+        vbox.setContentsMargins(0, 0, 8, 18)
+        vbox.setSpacing(0)
+        return vbox
+
+    @staticmethod
+    def _wrap_scroll(builder_layout: QVBoxLayout) -> QScrollArea:
+        builder_layout.addStretch(1)
+        container = QWidget()
+        container.setLayout(builder_layout)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(container)
+        return scroll
+
+    @staticmethod
+    def _section_header(title: str) -> QFrame:
+        head = QFrame()
+        head.setObjectName("SectionHeaderRow")
+        row = QHBoxLayout(head)
+        row.setContentsMargins(2, 18, 2, 8)
+        lbl = QLabel(title.upper())
+        lbl.setObjectName("SectionHeading")
+        row.addWidget(lbl)
+        row.addStretch(1)
+        return head
+
+    @staticmethod
+    def _row(title: str, meta: str, *controls: QWidget, indent: int = 4) -> QFrame:
         frame = QFrame()
-        frame.setObjectName("Card")
-        layout = QVBoxLayout(frame)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(8)
-        lbl = QLabel(title)
-        lbl.setStyleSheet("font-size: 16px; font-weight: 600;")
-        layout.addWidget(lbl)
-        return frame, layout
+        frame.setObjectName("SettingRow")
+        row = QHBoxLayout(frame)
+        row.setContentsMargins(indent, 13, 4, 13)
+        row.setSpacing(14)
 
-    def _build_toolbar_icons_card(self) -> QFrame:
-        card, layout = self._card("Toolbar & Icons")
+        info = QVBoxLayout()
+        info.setSpacing(2)
+        title_lbl = QLabel(title)
+        title_lbl.setObjectName("RowTitle")
+        info.addWidget(title_lbl)
+        if meta:
+            meta_lbl = QLabel(meta)
+            meta_lbl.setObjectName("KeyBadge")
+            meta_lbl.setWordWrap(True)
+            info.addWidget(meta_lbl)
+        row.addLayout(info, stretch=1)
+        for ctrl in controls:
+            if isinstance(ctrl, ToggleSwitch) and not ctrl.accessibleName():
+                ctrl.setAccessibleName(title)
+            row.addWidget(ctrl)
+        return frame
 
-        # Toolbar button color
-        row1 = QHBoxLayout()
-        self._tb_color_cb = QCheckBox("Toolbar button color (.toolbarbutton-1)")
-        self._tb_color_cb.toggled.connect(self._on_widget_change)
-        row1.addWidget(self._tb_color_cb)
-        self._tb_color_edit = QLineEdit("#FFFF00")
-        self._tb_color_edit.setMaximumWidth(110)
-        self._tb_color_edit.textChanged.connect(self._on_widget_change)
-        row1.addWidget(self._tb_color_edit)
-        self._tb_swatch = QPushButton("Pick...")
-        self._tb_swatch.clicked.connect(lambda: self._pick_color(self._tb_color_edit))
-        row1.addWidget(self._tb_swatch)
-        self._tb_generic_cb = QCheckBox("Include generic 'toolbar button'")
-        self._tb_generic_cb.toggled.connect(self._on_widget_change)
-        row1.addWidget(self._tb_generic_cb)
-        row1.addStretch(1)
-        layout.addLayout(row1)
+    def _build_toolbar_icons_page(self) -> QScrollArea:
+        vbox = self._page_vbox()
+        vbox.addWidget(self._section_header("Toolbar & Favicons"))
 
-        # Tab favicon size
-        row2 = QHBoxLayout()
-        self._favicon_cb = QCheckBox("Tab favicon size (.tabbrowser-tab .tab-icon-image)")
-        self._favicon_cb.toggled.connect(self._on_widget_change)
-        row2.addWidget(self._favicon_cb)
-        self._favicon_spin = QSpinBox()
-        self._favicon_spin.setRange(12, 64)
-        self._favicon_spin.setSuffix(" px")
-        self._favicon_spin.valueChanged.connect(self._on_widget_change)
-        row2.addWidget(self._favicon_spin)
-        self._svg_btn = QPushButton("Fix sharp SVG (remoteSVGIconDecoding=false)")
+        self._tb_color_cb = self._toggle()
+        self._tb_color_edit, self._tb_swatch = self._color_pair(
+            "#FFFF00", width=104, allow_alpha=False
+        )
+        vbox.addWidget(
+            self._row(
+                "Toolbar button color",
+                ".toolbarbutton-1 color override",
+                self._tb_color_edit,
+                self._tb_swatch,
+                self._tb_color_cb,
+            )
+        )
+
+        self._tb_generic_cb = self._toggle()
+        vbox.addWidget(
+            self._row(
+                "Include generic 'toolbar button' selector",
+                "Extends color rule beyond .toolbarbutton-1",
+                self._tb_generic_cb,
+                indent=24,
+            )
+        )
+
+        self._favicon_cb = self._toggle()
+        self._favicon_spin = self._spin(12, 64, " px")
+        self._svg_btn = QPushButton("Fix sharp SVG")
+        self._svg_btn.setToolTip("Set browser.tabs.remoteSVGIconDecoding = false")
         self._svg_btn.clicked.connect(self.disable_remote_svg_requested.emit)
         self._svg_btn.setVisible(False)
-        row2.addWidget(self._svg_btn)
-        row2.addStretch(1)
-        layout.addLayout(row2)
+        vbox.addWidget(
+            self._row(
+                "Tab favicon size",
+                ".tabbrowser-tab .tab-icon-image width & height",
+                self._svg_btn,
+                self._favicon_spin,
+                self._favicon_cb,
+            )
+        )
 
-        # Essentials tab icon stack
-        row3 = QHBoxLayout()
-        self._essentials_cb = QCheckBox("Essentials tab icon stack size")
-        self._essentials_cb.toggled.connect(self._on_widget_change)
-        row3.addWidget(self._essentials_cb)
-        row3.addWidget(QLabel("Target:"))
+        self._essentials_cb = self._toggle()
         self._essentials_target = QComboBox()
+        self._essentials_target.setFixedWidth(134)
         self._essentials_target.addItem("All essentials", None)
         for idx in range(1, 13):
             self._essentials_target.addItem(f"Tab #{idx}", idx)
         self._essentials_target.currentIndexChanged.connect(self._on_widget_change)
-        row3.addWidget(self._essentials_target)
-        self._essentials_spin = QSpinBox()
-        self._essentials_spin.setRange(12, 64)
-        self._essentials_spin.setSuffix(" px")
-        self._essentials_spin.valueChanged.connect(self._on_widget_change)
-        row3.addWidget(self._essentials_spin)
-        row3.addStretch(1)
-        layout.addLayout(row3)
+        self._essentials_spin = self._spin(12, 64, " px")
+        vbox.addWidget(
+            self._row(
+                "Essentials tab icon stack size",
+                "Targets all Essentials or a specific tab index",
+                self._essentials_target,
+                self._essentials_spin,
+                self._essentials_cb,
+            )
+        )
 
-        # Settings dropdown icon URL helper + optional CSS rule
-        icon_box = QVBoxLayout()
-        icon_row = QHBoxLayout()
-        self._dropdown_cb = QCheckBox("Apply settings dropdown icon via userChrome.css")
-        self._dropdown_cb.toggled.connect(self._on_widget_change)
-        icon_row.addWidget(self._dropdown_cb)
-        icon_row.addStretch(1)
-        icon_box.addLayout(icon_row)
+        vbox.addWidget(self._section_header("Settings Dropdown Icon"))
+        self._dropdown_cb = self._toggle()
+        vbox.addWidget(
+            self._row(
+                "Apply settings dropdown icon via userChrome.css",
+                "Writes a local url(file://...) rule into userChrome.css",
+                self._dropdown_cb,
+            )
+        )
 
+        picker_frame = QFrame()
+        picker_frame.setObjectName("SettingRow")
+        picker_outer = QVBoxLayout(picker_frame)
+        picker_outer.setContentsMargins(4, 13, 4, 13)
+        picker_outer.setSpacing(8)
         picker_row = QHBoxLayout()
+        picker_row.setSpacing(10)
+
         self._icon_preview = QLabel("No icon")
-        self._icon_preview.setFixedSize(32, 32)
+        self._icon_preview.setFixedSize(36, 36)
         self._icon_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._icon_preview.setStyleSheet(
-            "border: 1px solid #3a3a42; border-radius: 4px; font-size: 9px;"
+            f"border: 1px solid {THEME['border_strong']}; border-radius: 6px; "
+            f"background: {THEME['control_bg']}; color: {THEME['text_dim']}; font-size: 9px;"
         )
         picker_row.addWidget(self._icon_preview)
         self._icon_path_edit = QLineEdit()
@@ -189,213 +273,256 @@ class UserChromeTab(QWidget):
         copy_btn = QPushButton("Copy URL (Zen Mod)")
         copy_btn.clicked.connect(self._copy_icon_url)
         picker_row.addWidget(copy_btn)
-        icon_box.addLayout(picker_row)
+        picker_outer.addLayout(picker_row)
 
         self._icon_url_preview = QLabel("")
         self._icon_url_preview.setTextFormat(Qt.TextFormat.PlainText)
         self._icon_url_preview.setObjectName("KeyBadge")
         self._icon_url_preview.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        icon_box.addWidget(self._icon_url_preview)
-        layout.addLayout(icon_box)
-        return card
+        picker_outer.addWidget(self._icon_url_preview)
+        vbox.addWidget(picker_frame)
+        return self._wrap_scroll(vbox)
 
-    def _build_offsets_card(self) -> QFrame:
-        card, layout = self._card("Offsets & Spacing")
-        grid = QGridLayout()
-
-        self._tb_offset_cb = QCheckBox("Shift top-toolbar items downward")
-        self._tb_offset_cb.toggled.connect(self._on_widget_change)
-        self._tb_offset_spin = QSpinBox()
-        self._tb_offset_spin.setRange(-20, 40)
-        self._tb_offset_spin.setSuffix(" px")
-        self._tb_offset_spin.valueChanged.connect(self._on_widget_change)
-        grid.addWidget(self._tb_offset_cb, 0, 0)
-        grid.addWidget(self._tb_offset_spin, 0, 1)
-
-        self._win_offset_cb = QCheckBox("Shift window controls (min/max/close) downward")
-        self._win_offset_cb.toggled.connect(self._on_widget_change)
-        self._win_offset_spin = QSpinBox()
-        self._win_offset_spin.setRange(-20, 40)
-        self._win_offset_spin.setSuffix(" px")
-        self._win_offset_spin.valueChanged.connect(self._on_widget_change)
-        grid.addWidget(self._win_offset_cb, 1, 0)
-        grid.addWidget(self._win_offset_spin, 1, 1)
-
-        self._tabs_top_cb = QCheckBox("Compact tab strip vertical offset (--zen-tabs-top-offset)")
-        self._tabs_top_cb.toggled.connect(self._on_widget_change)
-        self._tabs_top_spin = QSpinBox()
-        self._tabs_top_spin.setRange(0, 50)
-        self._tabs_top_spin.setSuffix(" vh")
-        self._tabs_top_spin.valueChanged.connect(self._on_widget_change)
-        grid.addWidget(self._tabs_top_cb, 2, 0)
-        grid.addWidget(self._tabs_top_spin, 2, 1)
-
-        grid.setColumnStretch(0, 1)
-        layout.addLayout(grid)
-        return card
-
-    def _build_library_card(self) -> QFrame:
-        card, layout = self._card("Library Panel")
-        self._lib_dl_cb = QCheckBox("Disable download popup stack on Library icon hover")
-        self._lib_dl_cb.toggled.connect(self._on_widget_change)
-        layout.addWidget(self._lib_dl_cb)
-
-        self._lib_panel_cb = QCheckBox(
-            "Enable compact horizontal Library panel (#zen-library-panel)"
+    def _build_urlbar_tabs_page(self) -> QScrollArea:
+        vbox = self._page_vbox()
+        vbox.addWidget(self._section_header("URL Bar"))
+        self._hide_containers_cb = self._toggle()
+        vbox.addWidget(
+            self._row(
+                "Hide container indicators in URL bar",
+                "Removes container badge labels inside the address bar",
+                self._hide_containers_cb,
+            )
         )
-        self._lib_panel_cb.toggled.connect(self._on_widget_change)
-        layout.addWidget(self._lib_panel_cb)
+        self._urlbar_solid_cb = self._toggle()
+        vbox.addWidget(
+            self._row(
+                "Solid (non-transparent) URL bar background",
+                "Disables see-through background on expanded address bar",
+                self._urlbar_solid_cb,
+            )
+        )
+        self._urlbar_blur_cb = self._toggle()
+        self._urlbar_blur_spin = self._spin(0, 40, " px", width=88)
+        self._urlbar_bright_spin = self._spin(20, 100, " %", width=88)
+        vbox.addWidget(
+            self._row(
+                "Floating URL bar backdrop blur & brightness",
+                "backdrop-filter: blur(...) brightness(...)",
+                self._urlbar_blur_spin,
+                self._urlbar_bright_spin,
+                self._urlbar_blur_cb,
+            )
+        )
+
+        vbox.addWidget(self._section_header("Tabs & Essentials"))
+        self._hide_audio_cb = self._toggle()
+        vbox.addWidget(
+            self._row(
+                "Hide tab mute / audio overlay",
+                "Keeps tab icons uncluttered during audio playback",
+                self._hide_audio_cb,
+            )
+        )
+        self._tab_height_cb = self._toggle()
+        self._tab_height_spin = self._spin(20, 80, " px")
+        vbox.addWidget(
+            self._row(
+                "Custom tab row height",
+                "Overrides vertical sidebar tab row height",
+                self._tab_height_spin,
+                self._tab_height_cb,
+            )
+        )
+        self._ess_bg_cb = self._toggle()
+        self._ess_bg_edit, ess_bg_btn = self._color_pair()
+        vbox.addWidget(
+            self._row(
+                "Active Essentials highlight color",
+                "Hex or rgba(...) background for the selected Essential tab",
+                self._ess_bg_edit,
+                ess_bg_btn,
+                self._ess_bg_cb,
+            )
+        )
+        return self._wrap_scroll(vbox)
+
+    def _build_library_page(self) -> QScrollArea:
+        vbox = self._page_vbox()
+        vbox.addWidget(self._section_header("Library Panel Layout"))
+        self._lib_dl_cb = self._toggle()
+        vbox.addWidget(
+            self._row(
+                "Disable download popup stack on Library icon hover",
+                "Prevents hover preview stack over the Library button",
+                self._lib_dl_cb,
+            )
+        )
+        self._lib_panel_cb = self._toggle()
+        vbox.addWidget(
+            self._row(
+                "Enable compact horizontal Library panel",
+                "#zen-library-panel layout tweaks and options below",
+                self._lib_panel_cb,
+            )
+        )
 
         self._lib_sub = QWidget()
-        sub = QGridLayout(self._lib_sub)
-        sub.setContentsMargins(20, 0, 0, 0)
+        sub = QVBoxLayout(self._lib_sub)
+        sub.setContentsMargins(0, 0, 0, 0)
+        sub.setSpacing(0)
 
-        self._lib_hide_header_cb = QCheckBox("Hide library header")
-        self._lib_hide_header_cb.toggled.connect(self._on_widget_change)
-        self._lib_hide_donate_cb = QCheckBox("Hide donate button")
-        self._lib_hide_donate_cb.toggled.connect(self._on_widget_change)
-        self._lib_hide_labels_cb = QCheckBox("Hide tab labels (icons only)")
-        self._lib_hide_labels_cb.toggled.connect(self._on_widget_change)
-        sub.addWidget(self._lib_hide_header_cb, 0, 0)
-        sub.addWidget(self._lib_hide_donate_cb, 0, 1)
-        sub.addWidget(self._lib_hide_labels_cb, 1, 0)
+        self._lib_hide_header_cb = self._toggle()
+        self._lib_hide_donate_cb = self._toggle()
+        self._lib_hide_labels_cb = self._toggle()
+        for title, meta, sw in (
+            ("Hide library header", "Removes #zen-library-header bar", self._lib_hide_header_cb),
+            (
+                "Hide donate button",
+                "Hides donation link inside Library footer",
+                self._lib_hide_donate_cb,
+            ),
+            (
+                "Hide tab labels (icons only)",
+                "Shows compact icon strip without text captions",
+                self._lib_hide_labels_cb,
+            ),
+        ):
+            sub.addWidget(self._row(title, meta, sw, indent=24))
 
-        side_row = QHBoxLayout()
-        side_row.addWidget(QLabel("Close button side:"))
         self._lib_side_combo = QComboBox()
+        self._lib_side_combo.setFixedWidth(180)
         self._lib_side_combo.addItem("Left (order: -1)", "left")
         self._lib_side_combo.addItem("Right (order: 1)", "right")
         self._lib_side_combo.currentIndexChanged.connect(self._on_widget_change)
-        side_row.addWidget(self._lib_side_combo)
-        sub.addLayout(side_row, 1, 1)
+        sub.addWidget(
+            self._row(
+                "Close button side",
+                "Flexbox order of the panel close control",
+                self._lib_side_combo,
+                indent=24,
+            )
+        )
 
-        tabs_row = QHBoxLayout()
-        tabs_row.addWidget(QLabel("Visible tabs:"))
         self._lib_tabs_combo = QComboBox()
+        self._lib_tabs_combo.setFixedWidth(210)
         self._lib_tabs_combo.addItem("Downloads & History only", "downloads_history")
         self._lib_tabs_combo.addItem("All tabs", "all")
         self._lib_tabs_combo.currentIndexChanged.connect(self._on_widget_change)
-        tabs_row.addWidget(self._lib_tabs_combo)
-        sub.addLayout(tabs_row, 2, 0)
-
-        sprite_row = QHBoxLayout()
-        sprite_row.addWidget(QLabel("Icon sprite size:"))
-        self._lib_sprite_spin = QSpinBox()
-        self._lib_sprite_spin.setRange(10, 40)
-        self._lib_sprite_spin.setSuffix(" px")
-        self._lib_sprite_spin.valueChanged.connect(self._on_widget_change)
-        sprite_row.addWidget(self._lib_sprite_spin)
-        sub.addLayout(sprite_row, 2, 1)
-
-        fill_row = QHBoxLayout()
-        fill_row.addWidget(QLabel("Icon --fill:"))
-        self._lib_fill_edit = QLineEdit()
-        self._lib_fill_edit.textChanged.connect(self._on_widget_change)
-        fill_row.addWidget(self._lib_fill_edit)
-        fill_btn = QPushButton("Pick")
-        fill_btn.clicked.connect(lambda: self._pick_color(self._lib_fill_edit, allow_alpha=True))
-        fill_row.addWidget(fill_btn)
-        sub.addLayout(fill_row, 3, 0)
-
-        stroke_row = QHBoxLayout()
-        stroke_row.addWidget(QLabel("Icon --stroke:"))
-        self._lib_stroke_edit = QLineEdit()
-        self._lib_stroke_edit.textChanged.connect(self._on_widget_change)
-        stroke_row.addWidget(self._lib_stroke_edit)
-        stroke_btn = QPushButton("Pick")
-        stroke_btn.clicked.connect(
-            lambda: self._pick_color(self._lib_stroke_edit, allow_alpha=True)
+        sub.addWidget(
+            self._row(
+                "Visible Library tabs",
+                "Controls which section tabs stay visible",
+                self._lib_tabs_combo,
+                indent=24,
+            )
         )
-        stroke_row.addWidget(stroke_btn)
-        sub.addLayout(stroke_row, 3, 1)
 
-        layout.addWidget(self._lib_sub)
-        return card
+        self._lib_sprite_spin = self._spin(10, 40, " px")
+        sub.addWidget(
+            self._row(
+                "Icon sprite size",
+                "Width and height of SVG icons inside the compact panel",
+                self._lib_sprite_spin,
+                indent=24,
+            )
+        )
 
-    def _build_urlbar_tabs_card(self) -> QFrame:
-        card, layout = self._card("URL Bar & Tabs (Community Tweaks)")
-        grid = QGridLayout()
+        self._lib_fill_edit, fill_btn = self._color_pair()
+        sub.addWidget(
+            self._row(
+                "Icon --fill",
+                "CSS custom property for Library SVG fill color",
+                self._lib_fill_edit,
+                fill_btn,
+                indent=24,
+            )
+        )
+        self._lib_stroke_edit, stroke_btn = self._color_pair()
+        sub.addWidget(
+            self._row(
+                "Icon --stroke",
+                "CSS custom property for Library SVG stroke color",
+                self._lib_stroke_edit,
+                stroke_btn,
+                indent=24,
+            )
+        )
 
-        self._hide_containers_cb = QCheckBox("Hide container indicators in URL bar")
-        self._urlbar_solid_cb = QCheckBox("Solid (non-transparent) URL bar background")
-        self._hide_audio_cb = QCheckBox("Hide tab mute / audio overlay")
-        for cb in (self._hide_containers_cb, self._urlbar_solid_cb, self._hide_audio_cb):
-            cb.toggled.connect(self._on_widget_change)
-        grid.addWidget(self._hide_containers_cb, 0, 0)
-        grid.addWidget(self._urlbar_solid_cb, 0, 1)
-        grid.addWidget(self._hide_audio_cb, 1, 0)
+        vbox.addWidget(self._lib_sub)
+        return self._wrap_scroll(vbox)
 
-        blur_row = QHBoxLayout()
-        self._urlbar_blur_cb = QCheckBox("Floating URL bar blur")
-        self._urlbar_blur_cb.toggled.connect(self._on_widget_change)
-        blur_row.addWidget(self._urlbar_blur_cb)
-        self._urlbar_blur_spin = QSpinBox()
-        self._urlbar_blur_spin.setRange(0, 40)
-        self._urlbar_blur_spin.setSuffix(" px")
-        self._urlbar_blur_spin.valueChanged.connect(self._on_widget_change)
-        blur_row.addWidget(self._urlbar_blur_spin)
-        blur_row.addWidget(QLabel("Bright:"))
-        self._urlbar_bright_spin = QSpinBox()
-        self._urlbar_bright_spin.setRange(20, 100)
-        self._urlbar_bright_spin.setSuffix(" %")
-        self._urlbar_bright_spin.valueChanged.connect(self._on_widget_change)
-        blur_row.addWidget(self._urlbar_bright_spin)
-        blur_row.addStretch(1)
-        grid.addLayout(blur_row, 2, 0, 1, 2)
-
-        height_row = QHBoxLayout()
-        self._tab_height_cb = QCheckBox("Custom tab row height")
-        self._tab_height_cb.toggled.connect(self._on_widget_change)
-        height_row.addWidget(self._tab_height_cb)
-        self._tab_height_spin = QSpinBox()
-        self._tab_height_spin.setRange(20, 80)
-        self._tab_height_spin.setSuffix(" px")
-        self._tab_height_spin.valueChanged.connect(self._on_widget_change)
-        height_row.addWidget(self._tab_height_spin)
-        height_row.addStretch(1)
-        grid.addLayout(height_row, 3, 0)
-
-        ess_bg_row = QHBoxLayout()
-        self._ess_bg_cb = QCheckBox("Active Essentials highlight:")
-        self._ess_bg_cb.toggled.connect(self._on_widget_change)
-        ess_bg_row.addWidget(self._ess_bg_cb)
-        self._ess_bg_edit = QLineEdit()
-        self._ess_bg_edit.setMaximumWidth(170)
-        self._ess_bg_edit.textChanged.connect(self._on_widget_change)
-        ess_bg_row.addWidget(self._ess_bg_edit)
-        ess_bg_btn = QPushButton("Pick")
-        ess_bg_btn.clicked.connect(lambda: self._pick_color(self._ess_bg_edit, allow_alpha=True))
-        ess_bg_row.addWidget(ess_bg_btn)
-        ess_bg_row.addStretch(1)
-        grid.addLayout(ess_bg_row, 3, 1)
-
-        layout.addLayout(grid)
-        return card
-
-    def _build_hide_elements_card(self) -> QFrame:
-        card, layout = self._card("Hide Extra Sidebar & Tab Elements")
-        grid = QGridLayout()
-        self._hide_ws_ind_cb = QCheckBox("Hide Space / workspace indicator")
-        self._hide_new_tab_cb = QCheckBox("Hide New Tab (+) button")
-        self._hide_ws_sw_cb = QCheckBox("Hide workspace switcher button")
-        self._hide_media_cb = QCheckBox("Hide sidebar media player")
-        self._hide_sleep_cb = QCheckBox("Hide sleeping tab icon")
-        for cb in (
-            self._hide_ws_ind_cb,
-            self._hide_new_tab_cb,
-            self._hide_ws_sw_cb,
-            self._hide_media_cb,
-            self._hide_sleep_cb,
+    def _build_visibility_offsets_page(self) -> QScrollArea:
+        vbox = self._page_vbox()
+        vbox.addWidget(self._section_header("Offsets & Spacing"))
+        self._tb_offset_cb = self._toggle()
+        self._tb_offset_spin = self._spin(-20, 40, " px")
+        self._win_offset_cb = self._toggle()
+        self._win_offset_spin = self._spin(-20, 40, " px")
+        self._tabs_top_cb = self._toggle()
+        self._tabs_top_spin = self._spin(0, 50, " vh")
+        for title, meta, spin, sw in (
+            (
+                "Shift top-toolbar items downward",
+                "Vertical pixel offset for top toolbar items",
+                self._tb_offset_spin,
+                self._tb_offset_cb,
+            ),
+            (
+                "Shift window controls downward",
+                "Vertical offset for min / max / close buttons",
+                self._win_offset_spin,
+                self._win_offset_cb,
+            ),
+            (
+                "Compact tab strip vertical offset",
+                "--zen-tabs-top-offset viewport height percentage",
+                self._tabs_top_spin,
+                self._tabs_top_cb,
+            ),
         ):
-            cb.toggled.connect(self._on_widget_change)
+            vbox.addWidget(self._row(title, meta, spin, sw))
 
-        grid.addWidget(self._hide_ws_ind_cb, 0, 0)
-        grid.addWidget(self._hide_new_tab_cb, 0, 1)
-        grid.addWidget(self._hide_ws_sw_cb, 1, 0)
-        grid.addWidget(self._hide_media_cb, 1, 1)
-        grid.addWidget(self._hide_sleep_cb, 2, 0)
-        layout.addLayout(grid)
-        return card
+        vbox.addWidget(self._section_header("Hidden Sidebar & Tab Elements"))
+        self._hide_ws_ind_cb = self._toggle()
+        self._hide_new_tab_cb = self._toggle()
+        self._hide_ws_sw_cb = self._toggle()
+        self._hide_media_cb = self._toggle()
+        self._hide_sleep_cb = self._toggle()
+        for title, meta, sw in (
+            (
+                "Hide Space / workspace indicator",
+                "Removes the active workspace header above tabs",
+                self._hide_ws_ind_cb,
+            ),
+            (
+                "Hide New Tab (+) button",
+                "Removes the New Tab row from the sidebar strip",
+                self._hide_new_tab_cb,
+            ),
+            (
+                "Hide workspace switcher button",
+                "Removes workspace switcher icons at sidebar bottom",
+                self._hide_ws_sw_cb,
+            ),
+            (
+                "Hide sidebar media player",
+                "Suppresses the floating media playback widget via CSS",
+                self._hide_media_cb,
+            ),
+            (
+                "Hide sleeping tab icon",
+                "Removes the sleeping/discarded overlay indicator on tabs",
+                self._hide_sleep_cb,
+            ),
+        ):
+            vbox.addWidget(self._row(title, meta, sw))
+        return self._wrap_scroll(vbox)
+
+    def set_section(self, section_id: str) -> None:
+        idx = self._page_indices.get(section_id)
+        if idx is not None:
+            self._stack.setCurrentIndex(idx)
 
     def load_data(self, file_data: CssFileData) -> None:
         """Populate all CSS controls from parsed userChrome.css data."""
@@ -405,7 +532,8 @@ class UserChromeTab(QWidget):
         if file_data.detected_sections:
             names = ", ".join(SECTION_LABELS.get(s, s) for s in file_data.detected_sections)
             self._adopt_label.setText(
-                f"Detected {len(file_data.detected_sections)} existing unmarked rule(s) that will be adopted cleanly into managed blocks on save (no duplication): {names}"
+                f"Detected {len(file_data.detected_sections)} existing unmarked rule(s) "
+                f"that will be adopted cleanly into managed blocks on save (no duplication): {names}"
             )
             self._adopt_banner.setVisible(True)
         else:
@@ -430,9 +558,7 @@ class UserChromeTab(QWidget):
         return self._file_data
 
     def has_pending_changes(self) -> bool:
-        if self._file_data is None:
-            return False
-        return self._config != self._file_data.config
+        return self._file_data is not None and self._config != self._file_data.config
 
     def _apply_config_to_widgets(self, cfg: CssSectionConfig) -> None:
         self._suppress = True
@@ -440,45 +566,40 @@ class UserChromeTab(QWidget):
             self._tb_color_cb.setChecked(cfg.toolbar_color_enabled)
             self._tb_color_edit.setText(cfg.toolbar_color)
             self._tb_generic_cb.setChecked(cfg.toolbar_include_generic_button)
-
             self._favicon_cb.setChecked(cfg.favicon_size_enabled)
             self._favicon_spin.setValue(cfg.favicon_size_px)
-
             self._essentials_cb.setChecked(cfg.essentials_icon_enabled)
             idx_pos = self._essentials_target.findData(cfg.essentials_icon_index)
             self._essentials_target.setCurrentIndex(max(0, idx_pos))
             self._essentials_spin.setValue(cfg.essentials_icon_size_px)
-
             self._dropdown_cb.setChecked(cfg.dropdown_icon_enabled)
             self._icon_path_edit.setText(cfg.dropdown_icon_path)
-
             self._tb_offset_cb.setChecked(cfg.toolbar_offset_enabled)
             self._tb_offset_spin.setValue(cfg.toolbar_offset_px)
             self._win_offset_cb.setChecked(cfg.window_controls_offset_enabled)
             self._win_offset_spin.setValue(cfg.window_controls_offset_px)
             self._tabs_top_cb.setChecked(cfg.tabs_top_offset_enabled)
             self._tabs_top_spin.setValue(cfg.tabs_top_offset_vh)
-
             self._lib_dl_cb.setChecked(cfg.hide_library_download_list)
             self._lib_panel_cb.setChecked(cfg.library_panel_enabled)
             self._lib_hide_header_cb.setChecked(cfg.library_hide_header)
             self._lib_hide_donate_cb.setChecked(cfg.library_hide_donate)
             self._lib_hide_labels_cb.setChecked(cfg.library_hide_tab_labels)
-            side_idx = self._lib_side_combo.findData(cfg.library_close_side)
-            self._lib_side_combo.setCurrentIndex(max(0, side_idx))
-            tabs_idx = self._lib_tabs_combo.findData(cfg.library_tabs_filter)
-            self._lib_tabs_combo.setCurrentIndex(max(0, tabs_idx))
+            self._lib_side_combo.setCurrentIndex(
+                max(0, self._lib_side_combo.findData(cfg.library_close_side))
+            )
+            self._lib_tabs_combo.setCurrentIndex(
+                max(0, self._lib_tabs_combo.findData(cfg.library_tabs_filter))
+            )
             self._lib_sprite_spin.setValue(cfg.library_sprite_size_px)
             self._lib_fill_edit.setText(cfg.library_icon_fill)
             self._lib_stroke_edit.setText(cfg.library_icon_stroke)
             self._lib_sub.setEnabled(cfg.library_panel_enabled)
-
             self._hide_ws_ind_cb.setChecked(cfg.hide_workspace_indicator)
             self._hide_new_tab_cb.setChecked(cfg.hide_new_tab_button)
             self._hide_ws_sw_cb.setChecked(cfg.hide_workspace_switcher)
             self._hide_media_cb.setChecked(cfg.hide_sidebar_media_player)
             self._hide_sleep_cb.setChecked(cfg.hide_sleeping_tab_icon)
-
             self._hide_containers_cb.setChecked(cfg.hide_urlbar_containers)
             self._urlbar_blur_cb.setChecked(cfg.urlbar_blur_enabled)
             self._urlbar_blur_spin.setValue(cfg.urlbar_blur_px)
@@ -510,7 +631,6 @@ class UserChromeTab(QWidget):
         tabs_filter = cast(
             LibraryTabsFilter, str(self._lib_tabs_combo.currentData() or "downloads_history")
         )
-
         self._config = replace(
             self._config,
             toolbar_color_enabled=self._tb_color_cb.isChecked(),
@@ -562,9 +682,10 @@ class UserChromeTab(QWidget):
     def _update_color_swatch(self) -> None:
         color = QColor(self._tb_color_edit.text().strip())
         if color.isValid():
-            text_color = "#161618" if color.lightness() > 140 else "#f0eee9"
+            text_color = THEME["accent_ink"] if color.lightness() > 140 else THEME["text_bright"]
             self._tb_swatch.setStyleSheet(
-                f"background-color: {color.name()}; color: {text_color}; border: 1px solid #3a3a42; border-radius: 6px; padding: 6px 12px;"
+                f"background-color: {color.name()}; color: {text_color}; "
+                f"border: 1px solid {THEME['border_strong']}; border-radius: 6px; padding: 6px 10px;"
             )
         else:
             self._tb_swatch.setStyleSheet("")
@@ -592,8 +713,8 @@ class UserChromeTab(QWidget):
                 if not pm.isNull():
                     self._icon_preview.setPixmap(
                         pm.scaled(
-                            26,
-                            26,
+                            28,
+                            28,
                             Qt.AspectRatioMode.KeepAspectRatio,
                             Qt.TransformationMode.SmoothTransformation,
                         )
@@ -617,10 +738,11 @@ class UserChromeTab(QWidget):
             return
         if allow_alpha and chosen.alpha() < 255:
             alpha = round(chosen.alpha() / 255.0, 2)
-            if alpha >= 1.0:
-                target.setText(chosen.name().upper())
-            else:
-                target.setText(f"rgba({chosen.red()}, {chosen.green()}, {chosen.blue()}, {alpha})")
+            target.setText(
+                chosen.name().upper()
+                if alpha >= 1.0
+                else f"rgba({chosen.red()}, {chosen.green()}, {chosen.blue()}, {alpha})"
+            )
         else:
             target.setText(chosen.name().upper())
 

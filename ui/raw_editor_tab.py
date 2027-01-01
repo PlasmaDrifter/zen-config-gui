@@ -80,10 +80,13 @@ class RawEditorTab(QWidget):
         self._css_override = False
 
         layout = QVBoxLayout(self)
-        banner = QFrame()
-        banner.setObjectName("BannerInfo")
-        banner_layout = QHBoxLayout(banner)
-        banner_layout.setContentsMargins(10, 8, 10, 8)
+        layout.setContentsMargins(0, 14, 0, 12)
+        layout.setSpacing(12)
+
+        self._banner = QFrame()
+        self._banner.setObjectName("BannerInfo")
+        banner_layout = QHBoxLayout(self._banner)
+        banner_layout.setContentsMargins(12, 8, 12, 8)
         self._status_label = QLabel(
             "Showing live preview from guided controls. Typing here switches that file to raw override mode."
         )
@@ -93,7 +96,7 @@ class RawEditorTab(QWidget):
         self._reset_btn.clicked.connect(self.clear_overrides)
         self._reset_btn.setEnabled(False)
         banner_layout.addWidget(self._reset_btn)
-        layout.addWidget(banner)
+        layout.addWidget(self._banner)
 
         self._highlighters: list[_SimpleConfigHighlighter] = []
         tabs = QTabWidget()
@@ -136,15 +139,21 @@ class RawEditorTab(QWidget):
         if self._css_override:
             active.append("chrome/userChrome.css")
         if active:
+            self._banner.setObjectName("BannerWarning")
             self._status_label.setText(
                 f"Raw override active for: {', '.join(active)}. Saving writes the exact editor contents."
             )
             self._reset_btn.setEnabled(True)
         else:
+            self._banner.setObjectName("BannerInfo")
             self._status_label.setText(
                 "Showing live preview from guided controls. Typing here switches that file to raw override mode."
             )
             self._reset_btn.setEnabled(False)
+        style = self._banner.style()
+        if style is not None:
+            style.unpolish(self._banner)
+            style.polish(self._banner)
 
     def sync_previews(self, user_js_text: str, css_text: str, *, force: bool = False) -> None:
         """Update editor previews unless the user has manually edited that buffer."""

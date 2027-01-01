@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices
+from PyQt6.QtGui import QColor, QDesktopServices
 from PyQt6.QtWidgets import (
     QCheckBox,
     QFileDialog,
@@ -40,6 +40,7 @@ from core.profiles import (
     update_profile_path,
 )
 from ui.diff_dialog import BackupRestoreDialog, DiffPreviewDialog
+from ui.theme import THEME, make_mono_font
 
 
 class ProfilesTab(QWidget):
@@ -50,15 +51,18 @@ class ProfilesTab(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._doc: ProfilesIniDocument | None = None
+        self._mono_font = make_mono_font(9.5)
         self._build_ui()
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 14, 0, 12)
+        layout.setSpacing(12)
 
         self._stale_banner = QFrame()
         self._stale_banner.setObjectName("BannerWarning")
         stale_layout = QHBoxLayout(self._stale_banner)
-        stale_layout.setContentsMargins(10, 8, 10, 8)
+        stale_layout.setContentsMargins(12, 8, 12, 8)
         self._stale_label = QLabel()
         self._stale_label.setTextFormat(Qt.TextFormat.PlainText)
         self._stale_label.setWordWrap(True)
@@ -68,17 +72,22 @@ class ProfilesTab(QWidget):
 
         self._table = QTableWidget(0, 6)
         self._table.setHorizontalHeaderLabels(
-            ["Section", "Name", "Path", "Default", "Install Defaults", "Status"]
+            ["SECTION", "NAME", "PATH", "DEFAULT", "INSTALL DEFAULTS", "STATUS"]
         )
         self._table.setAlternatingRowColors(True)
+        self._table.setShowGrid(False)
+        self._table.setWordWrap(False)
+        self._table.setTextElideMode(Qt.TextElideMode.ElideRight)
         self._table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self._table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self._table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         vheader = self._table.verticalHeader()
         if vheader is not None:
             vheader.setVisible(False)
+            vheader.setDefaultSectionSize(38)
         header = self._table.horizontalHeader()
         if header is not None:
+            header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
             header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
             header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
@@ -95,20 +104,23 @@ class ProfilesTab(QWidget):
         layout.addLayout(opts_row)
 
         btn_row = QHBoxLayout()
+        btn_row.setSpacing(8)
         self._set_default_btn = QPushButton("Set as Default")
-        self._set_default_btn.setObjectName("PrimaryButton")
+        self._set_default_btn.setObjectName("SecondaryAccentButton")
         self._set_default_btn.clicked.connect(self._on_set_default)
         self._rename_btn = QPushButton("Rename")
         self._rename_btn.clicked.connect(self._on_rename)
         self._repoint_btn = QPushButton("Repoint Folder...")
         self._repoint_btn.clicked.connect(self._on_repoint)
-        self._register_btn = QPushButton("Register Transferred Folder...")
+        self._register_btn = QPushButton("Register Folder...")
+        self._register_btn.setToolTip("Register a transferred profile folder in profiles.ini")
         self._register_btn.clicked.connect(self._on_register)
         self._open_btn = QPushButton("Open Folder")
         self._open_btn.clicked.connect(self._on_open_folder)
         self._launch_btn = QPushButton("Launch")
         self._launch_btn.clicked.connect(self._on_launch)
-        self._backups_btn = QPushButton("profiles.ini Backups")
+        self._backups_btn = QPushButton("Backups")
+        self._backups_btn.setToolTip("View, create, or restore profiles.ini backups")
         self._backups_btn.clicked.connect(self._on_restore_backup)
 
         for btn in (
@@ -116,10 +128,10 @@ class ProfilesTab(QWidget):
             self._rename_btn,
             self._repoint_btn,
             self._register_btn,
-            self._open_btn,
-            self._launch_btn,
-            self._backups_btn,
         ):
+            btn_row.addWidget(btn)
+        btn_row.addStretch(1)
+        for btn in (self._open_btn, self._launch_btn, self._backups_btn):
             btn_row.addWidget(btn)
         layout.addLayout(btn_row)
 
@@ -143,13 +155,15 @@ class ProfilesTab(QWidget):
     def _populate_rows(self, profiles: Sequence[ProfileStatus]) -> None:
         self._table.setRowCount(len(profiles))
         for row, prof in enumerate(profiles):
-            status = (
-                "Missing directory"
-                if not prof.exists
-                else f"Running (PID {prof.lock_pid})"
-                if prof.is_running
-                else "Stopped"
-            )
+            if not prof.exists:
+                status = "Missing directory"
+                status_color = THEME["red_soft_fg"]
+            elif prof.is_running:
+                status = f"Running (PID {prof.lock_pid})"
+                status_color = THEME["accent_soft_fg"]
+            else:
+                status = "Stopped"
+                status_color = THEME["green_soft_fg"]
             installs = ", ".join(prof.install_keys) if prof.install_keys else "-"
             values = [
                 prof.section,
@@ -163,6 +177,16 @@ class ProfilesTab(QWidget):
                 item = QTableWidgetItem(text)
                 if col == 0:
                     item.setData(Qt.ItemDataRole.UserRole, prof)
+                    item.setFont(self._mono_font)
+                    item.setForeground(QColor(THEME["text_muted"]))
+                elif col == 1:
+                    item.setForeground(QColor(THEME["text_bright"]))
+                elif col in (2, 3, 4):
+                    item.setFont(self._mono_font)
+                    if col == 2:
+                        item.setToolTip(str(prof.path))
+                elif col == 5:
+                    item.setForeground(QColor(status_color))
                 self._table.setItem(row, col, item)
         if profiles:
             self._table.selectRow(0)

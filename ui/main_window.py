@@ -1,23 +1,22 @@
-"""Main application window coordinating profile state, diffs, backups, and tabs."""
+"""Main application window coordinating the Anodized Spec rail, workspaces, and diff flow."""
 
 from __future__ import annotations
 
 import configparser
 from pathlib import Path
 
-from PyQt6.QtCore import QUrl
+from PyQt6.QtCore import Qt, QTimer, QUrl
 from PyQt6.QtGui import QCloseEvent, QDesktopServices, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (
-    QComboBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMainWindow,
     QMessageBox,
     QPushButton,
-    QStatusBar,
-    QTabWidget,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -40,6 +39,8 @@ from ui.diff_dialog import BackupRestoreDialog, CopyProfileDialog, DiffPreviewDi
 from ui.pending_changes_tab import PendingChangesTab, build_pending_rows
 from ui.profiles_tab import ProfilesTab
 from ui.raw_editor_tab import RawEditorTab
+from ui.sidebar import NAV_SECTION_BY_ID, SidebarRail, abbreviate_home_path
+from ui.toggle_switch import StatusDot
 from ui.user_chrome_tab import UserChromeTab
 
 APP_NAME = "Zen Config GUI"
@@ -58,7 +59,8 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
-        self.resize(1100, 780)
+        self.resize(1360, 860)
+        self.setMinimumSize(1100, 680)
 
         self._zen_roots: list[Path] = list(discover_zen_roots())
         self._zen_root: Path | None = self._zen_roots[0] if self._zen_roots else None
@@ -80,74 +82,87 @@ class MainWindow(QMainWindow):
         self._user_js_data: PrefFileData | None = None
         self._pending_profile_switch = False
         self._initial_profile_name = initial_profile_name
+        self._dirty_summary_text = "No staged changes"
+        self._dirty_is_active = False
+        self._last_pending_counts: tuple[int, int] = (0, 0)
+
+        self._status_timer = QTimer(self)
+        self._status_timer.setSingleShot(True)
+        self._status_timer.timeout.connect(self._restore_dirty_message)
 
         self._build_ui()
         self._setup_shortcuts()
         self._reload_roots_and_profiles()
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocus()
 
     def _build_ui(self) -> None:
         central = QWidget()
-        root_layout = QVBoxLayout(central)
-        root_layout.setContentsMargins(12, 10, 12, 10)
-        root_layout.setSpacing(10)
+        shell = QHBoxLayout(central)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
 
-        # Header / Profile toolbar
-        header_card = QFrame()
-        header_card.setObjectName("Card")
-        header = QHBoxLayout(header_card)
-        header.setContentsMargins(12, 10, 12, 10)
-        header.setSpacing(8)
+        # Full-height 264px left rail
+        self._sidebar = SidebarRail(APP_NAME)
+        self._root_combo = self._sidebar.root_combo
+        self._profile_combo = self._sidebar.profile_combo
+        self._status_pill = self._sidebar.status_pill
 
-        title = QLabel(APP_NAME)
-        title.setObjectName("TitleLabel")
-        header.addWidget(title)
-
-        header.addSpacing(8)
-        header.addWidget(QLabel("Root:"))
-        self._root_combo = QComboBox()
-        self._root_combo.setMinimumWidth(160)
         self._root_combo.currentIndexChanged.connect(self._on_root_changed)
-        header.addWidget(self._root_combo)
-
-        browse_root_btn = QPushButton("Browse...")
-        browse_root_btn.clicked.connect(self._on_browse_root)
-        header.addWidget(browse_root_btn)
-
-        header.addWidget(QLabel("Profile:"))
-        self._profile_combo = QComboBox()
-        self._profile_combo.setMinimumWidth(200)
         self._profile_combo.currentIndexChanged.connect(self._on_profile_selected)
-        header.addWidget(self._profile_combo, stretch=1)
+        self._sidebar.section_selected.connect(self._navigate_to)
+        self._sidebar.root_browse_requested.connect(self._on_browse_root)
+        self._sidebar.refresh_requested.connect(self.reload_current_profile)
+        self._sidebar.open_folder_requested.connect(self._on_open_folder)
+        self._sidebar.backups_requested.connect(self._on_restore_backup)
+        self._sidebar.copy_requested.connect(self._on_copy_to_profile)
+        self._sidebar.launch_requested.connect(self._on_launch_profile)
+        shell.addWidget(self._sidebar)
 
-        self._status_pill = QLabel("No profile")
-        self._status_pill.setObjectName("PillInfo")
-        header.addWidget(self._status_pill)
+        # Right side: header + workspace stack + 64px sticky bottom action bar
+        right_col = QVBoxLayout()
+        right_col.setContentsMargins(0, 0, 0, 0)
+        right_col.setSpacing(0)
 
-        refresh_btn = QPushButton("Refresh")
-        refresh_btn.clicked.connect(self.reload_current_profile)
-        header.addWidget(refresh_btn)
+        header_wrap = QWidget()
+        header_outer = QVBoxLayout(header_wrap)
+        header_outer.setContentsMargins(36, 22, 36, 0)
+        header_outer.setSpacing(0)
 
-        open_btn = QPushButton("Open Folder")
-        open_btn.clicked.connect(self._on_open_folder)
-        header.addWidget(open_btn)
+        header_frame = QFrame()
+        header_frame.setObjectName("WorkspaceHeader")
+        header = QHBoxLayout(header_frame)
+        header.setContentsMargins(0, 0, 0, 16)
+        header.setSpacing(20)
 
-        launch_btn = QPushButton("Launch")
-        launch_btn.clicked.connect(self._on_launch_profile)
-        header.addWidget(launch_btn)
+        title_col = QVBoxLayout()
+        title_col.setSpacing(4)
+        self._page_title = QLabel("Layout & Borders")
+        self._page_title.setObjectName("PageTitle")
+        self._page_subtitle = QLabel(
+            "Staged changes remain in memory until you review the diff and apply."
+        )
+        self._page_subtitle.setObjectName("PageSubtitle")
+        title_col.addWidget(self._page_title)
+        title_col.addWidget(self._page_subtitle)
+        header.addLayout(title_col, stretch=1)
 
-        self._backups_btn = QPushButton("Backups")
-        self._backups_btn.setToolTip("View, create, or restore config backups")
-        self._backups_btn.clicked.connect(self._on_restore_backup)
-        header.addWidget(self._backups_btn)
+        self._quick_search = QLineEdit()
+        self._quick_search.setObjectName("QuickSearch")
+        self._quick_search.setPlaceholderText("Filter preferences... (Ctrl+F)")
+        self._quick_search.setFixedWidth(290)
+        self._quick_search.textChanged.connect(self._on_quick_search_changed)
+        header.addWidget(self._quick_search, alignment=Qt.AlignmentFlag.AlignBottom)
 
-        copy_btn = QPushButton("Copy To...")
-        copy_btn.clicked.connect(self._on_copy_to_profile)
-        header.addWidget(copy_btn)
+        header_outer.addWidget(header_frame)
+        right_col.addWidget(header_wrap)
 
-        root_layout.addWidget(header_card)
+        content_wrap = QWidget()
+        content_layout = QVBoxLayout(content_wrap)
+        content_layout.setContentsMargins(36, 0, 36, 0)
+        content_layout.setSpacing(0)
 
-        # Tabs
-        self._tabs = QTabWidget()
+        self._stack = QStackedWidget()
         self._about_tab = AboutConfigTab()
         self._chrome_tab = UserChromeTab()
         self._pending_tab = PendingChangesTab()
@@ -164,25 +179,34 @@ class MainWindow(QMainWindow):
         self._chrome_tab.disable_remote_svg_requested.connect(
             lambda: self._about_tab.set_pref_value("browser.tabs.remoteSVGIconDecoding", False)
         )
-        self._pending_tab.apply_requested.connect(self.apply_changes)
         self._pending_tab.revert_requested.connect(self.reload_current_profile)
         self._raw_tab.raw_state_changed.connect(self._on_state_changed)
         self._profiles_tab.profiles_changed.connect(self._reload_ini_document)
 
-        self._tabs.addTab(self._about_tab, "about:config")
-        self._tabs.addTab(self._chrome_tab, "userChrome.css")
-        self._pending_tab_index = self._tabs.addTab(self._pending_tab, "Pending Changes")
-        self._tabs.addTab(self._raw_tab, "Raw Files")
-        self._tabs.addTab(self._profiles_tab, "Profiles (profiles.ini)")
-        root_layout.addWidget(self._tabs, stretch=1)
+        self._workspace_indices = {
+            "about": self._stack.addWidget(self._about_tab),
+            "chrome": self._stack.addWidget(self._chrome_tab),
+            "pending": self._stack.addWidget(self._pending_tab),
+            "raw": self._stack.addWidget(self._raw_tab),
+            "profiles": self._stack.addWidget(self._profiles_tab),
+        }
+        content_layout.addWidget(self._stack)
+        right_col.addWidget(content_wrap, stretch=1)
 
-        # Sticky save bar
-        action_card = QFrame()
-        action_card.setObjectName("Card")
-        action_bar = QHBoxLayout(action_card)
-        action_bar.setContentsMargins(12, 8, 12, 8)
-        self._dirty_label = QLabel("No unsaved changes")
-        self._dirty_label.setObjectName("MutedLabel")
+        # Sticky 64px bottom action bar
+        action_bar_frame = QFrame()
+        action_bar_frame.setObjectName("ActionBar")
+        action_bar_frame.setFixedHeight(64)
+        action_bar = QHBoxLayout(action_bar_frame)
+        action_bar.setContentsMargins(36, 0, 36, 0)
+        action_bar.setSpacing(10)
+
+        self._dirty_dot = StatusDot()
+        action_bar.addWidget(self._dirty_dot)
+
+        self._dirty_label = QLabel("No staged changes")
+        self._dirty_label.setObjectName("DirtyTextClean")
+        self._dirty_label.setTextFormat(Qt.TextFormat.PlainText)
         action_bar.addWidget(self._dirty_label, stretch=1)
 
         self._revert_btn = QPushButton("Revert")
@@ -190,35 +214,70 @@ class MainWindow(QMainWindow):
         self._revert_btn.setEnabled(False)
         action_bar.addWidget(self._revert_btn)
 
-        self._apply_btn = QPushButton("Preview && Apply Changes")
+        self._apply_btn = QPushButton("Review Diff && Apply")
         self._apply_btn.setObjectName("PrimaryButton")
         self._apply_btn.clicked.connect(self.apply_changes)
         self._apply_btn.setEnabled(False)
         action_bar.addWidget(self._apply_btn)
-        root_layout.addWidget(action_card)
+        right_col.addWidget(action_bar_frame)
 
+        shell.addLayout(right_col, stretch=1)
         self.setCentralWidget(central)
-        self.setStatusBar(QStatusBar())
+        self._navigate_to("layout")
 
     def _setup_shortcuts(self) -> None:
         QShortcut(QKeySequence("Ctrl+S"), self, self.apply_changes)
         QShortcut(QKeySequence("Ctrl+R"), self, self.reload_current_profile)
         QShortcut(QKeySequence("Ctrl+F"), self, self._focus_pref_search)
 
-    def _set_status(self, message: str, timeout_ms: int = 4000) -> None:
-        bar = self.statusBar()
-        if bar is not None:
-            bar.showMessage(message, timeout_ms)
+    def _navigate_to(self, section_id: str) -> None:
+        section = NAV_SECTION_BY_ID.get(section_id)
+        if section is None:
+            return
+        self._sidebar.select_section(section_id)
+        self._page_title.setText(section.title)
+        self._page_subtitle.setText(section.subtitle)
+        self._stack.setCurrentIndex(self._workspace_indices[section.workspace])
+        if section.workspace == "about":
+            self._about_tab.set_section(section_id)
+        elif section.workspace == "chrome":
+            self._chrome_tab.set_section(section_id)
+
+    def _on_quick_search_changed(self, text: str) -> None:
+        self._about_tab.set_search_query(text)
+        if text.strip() and self._sidebar.current_section() != "all":
+            self._navigate_to("all")
 
     def _focus_pref_search(self) -> None:
-        self._tabs.setCurrentIndex(0)
-        self._about_tab.focus_search()
+        self._navigate_to("all")
+        self._quick_search.setFocus()
+        self._quick_search.selectAll()
+
+    def _set_status(self, message: str, timeout_ms: int = 4000) -> None:
+        self._dirty_label.setText(message)
+        self._dirty_label.setObjectName("DirtyText")
+        self._repolish(self._dirty_label)
+        self._status_timer.start(timeout_ms)
+
+    def _restore_dirty_message(self) -> None:
+        self._dirty_label.setText(self._dirty_summary_text)
+        self._dirty_label.setObjectName("DirtyText" if self._dirty_is_active else "DirtyTextClean")
+        self._repolish(self._dirty_label)
+
+    @staticmethod
+    def _repolish(widget: QWidget) -> None:
+        style = widget.style()
+        if style is not None:
+            style.unpolish(widget)
+            style.polish(widget)
 
     def _reload_roots_and_profiles(self) -> None:
         self._root_combo.blockSignals(True)
         self._root_combo.clear()
         for root in self._zen_roots:
-            self._root_combo.addItem(str(root), root)
+            idx = self._root_combo.count()
+            self._root_combo.addItem(abbreviate_home_path(root), root)
+            self._root_combo.setItemData(idx, str(root), Qt.ItemDataRole.ToolTipRole)
         if self._zen_root is not None:
             idx = self._root_combo.findData(self._zen_root)
             if idx >= 0:
@@ -258,8 +317,12 @@ class MainWindow(QMainWindow):
         self._profile_combo.clear()
         target_index = 0
         for idx, prof in enumerate(existing_profiles):
-            state = "Running" if prof.is_running else "Stopped"
-            self._profile_combo.addItem(f"{prof.name}  [{state}]", prof)
+            self._profile_combo.addItem(prof.name, prof)
+            self._profile_combo.setItemData(
+                idx,
+                f"{prof.name} ({'Running' if prof.is_running else 'Stopped'})",
+                Qt.ItemDataRole.ToolTipRole,
+            )
             if previous_name and prof.name == previous_name:
                 target_index = idx
         self._profile_combo.blockSignals(False)
@@ -337,7 +400,9 @@ class MainWindow(QMainWindow):
         self._sync_cross_tab_hints()
         self._sync_pending_changes()
         self._update_dirty_bar()
-        self._set_status(f"Loaded profile {profile.name} ({profile.path})", 4000)
+        self._set_status(
+            f"Loaded profile {profile.name} ({abbreviate_home_path(profile.path)})", 3500
+        )
 
     def reload_current_profile(self) -> None:
         """Reload profiles.ini and current profile files from disk."""
@@ -357,10 +422,7 @@ class MainWindow(QMainWindow):
         else:
             self._status_pill.setText("Stopped")
             self._status_pill.setObjectName("PillStopped")
-        pill_style = self._status_pill.style()
-        if pill_style is not None:
-            pill_style.unpolish(self._status_pill)
-            pill_style.polish(self._status_pill)
+        self._repolish(self._status_pill)
 
     def _sync_cross_tab_hints(self) -> None:
         cfg = self._chrome_tab.current_config()
@@ -373,17 +435,17 @@ class MainWindow(QMainWindow):
             remote_svg_decoding=remote_svg if isinstance(remote_svg, bool) else None,
         )
 
-    def _build_pending_changes(self) -> list[FileChange]:
+    def _build_pending_changes(self, *, is_running: bool | None = None) -> list[FileChange]:
         profile = self._current_profile
         if profile is None:
             return []
+        running = profile.is_running if is_running is None else is_running
         changes: list[FileChange] = []
 
         user_js_path = profile.path / "user.js"
         prefs_js_path = profile.path / "prefs.js"
         css_path = profile.path / "chrome" / "userChrome.css"
 
-        # Compute user.js
         if self._raw_tab.has_user_js_override():
             next_user_js = self._raw_tab.user_js_text()
         else:
@@ -398,23 +460,21 @@ class MainWindow(QMainWindow):
         if uj_change is not None:
             changes.append(uj_change)
 
-        # Optional stopped-profile prefs.js cleanup for resets
         removals = self._about_tab.pending_removals()
         if (
             not self._raw_tab.has_user_js_override()
             and removals
             and self._about_tab.should_clean_prefs_js()
-            and not profile.is_running
+            and not running
         ):
             current_prefs_js = load_pref_file(prefs_js_path)
             next_prefs_js = remove_keys_from_prefs_js(
-                current_prefs_js, removals, is_running=profile.is_running
+                current_prefs_js, removals, is_running=running
             )
             pj_change = build_file_change("prefs.js", prefs_js_path, next_prefs_js)
             if pj_change is not None:
                 changes.append(pj_change)
 
-        # Compute userChrome.css
         if self._raw_tab.has_css_override():
             next_css = self._raw_tab.css_text()
         else:
@@ -456,8 +516,10 @@ class MainWindow(QMainWindow):
             raw_css_override=self._raw_tab.has_css_override(),
         )
         self._pending_tab.set_rows(rows)
-        tab_label = f"Pending Changes ({len(rows)})" if rows else "Pending Changes"
-        self._tabs.setTabText(self._pending_tab_index, tab_label)
+        self._sidebar.set_pending_count(len(rows))
+        js_count = sum(1 for r in rows if r.area.startswith("user.js"))
+        css_count = sum(1 for r in rows if "userChrome.css" in r.area)
+        self._last_pending_counts = (js_count, css_count)
 
     def _on_state_changed(self) -> None:
         self._sync_cross_tab_hints()
@@ -487,31 +549,41 @@ class MainWindow(QMainWindow):
 
     def _update_dirty_bar(self) -> None:
         parts: list[str] = []
+        total = self._sidebar.pending_count()
+        js_count, css_count = self._last_pending_counts
         if self._raw_tab.has_user_js_override():
             parts.append("user.js (raw)")
-        elif self._about_tab.has_pending_changes():
-            parts.append(f"about:config ({self._about_tab.pending_change_count()})")
+        elif js_count:
+            parts.append(f"user.js ({js_count})")
         if self._raw_tab.has_css_override():
-            parts.append("userChrome.css (raw)")
-        elif self._chrome_tab.has_pending_changes():
-            parts.append("userChrome.css")
+            parts.append("chrome/userChrome.css (raw)")
+        elif css_count:
+            parts.append(f"chrome/userChrome.css ({css_count})")
 
         if parts:
-            self._dirty_label.setText("Unsaved changes: " + ", ".join(parts))
+            noun = "change" if total == 1 else "changes"
+            self._dirty_summary_text = f"{total} staged {noun} pending: " + ", ".join(parts)
+            self._dirty_is_active = True
+            self._dirty_dot.set_active(True)
             self._revert_btn.setEnabled(True)
             self._apply_btn.setEnabled(True)
         else:
-            self._dirty_label.setText("No unsaved changes")
+            self._dirty_summary_text = "No staged changes"
+            self._dirty_is_active = False
+            self._dirty_dot.set_active(False)
             self._revert_btn.setEnabled(False)
             self._apply_btn.setEnabled(False)
+        if not self._status_timer.isActive():
+            self._restore_dirty_message()
 
     def apply_changes(self) -> None:
         """Open the unified diff dialog and commit approved edits with backup."""
         profile = self._current_profile
         if profile is None:
             return
+        live_running, live_pid = read_lock_status(profile.path)
         try:
-            changes = self._build_pending_changes()
+            changes = self._build_pending_changes(is_running=live_running)
         except ValueError as exc:
             QMessageBox.warning(self, "Invalid Settings", str(exc))
             return
@@ -519,7 +591,6 @@ class MainWindow(QMainWindow):
             self._set_status("No effective file changes to apply.", 3000)
             return
 
-        live_running, live_pid = read_lock_status(profile.path)
         warning_text: str | None = None
         if live_running:
             warning_text = (
@@ -537,7 +608,6 @@ class MainWindow(QMainWindow):
         if dialog.exec() != dialog.DialogCode.Accepted:
             return
 
-        # Re-check lock status immediately before writing to prevent TOCTOU edits to prefs.js.
         now_running, now_pid = read_lock_status(profile.path)
         if now_running and any(
             c.path.resolve() == (profile.path / "prefs.js").resolve() for c in changes
@@ -564,7 +634,7 @@ class MainWindow(QMainWindow):
 
         self._load_profile(profile)
         self._set_status(
-            f"Saved {len(changes)} file(s) for {profile.name} (backup saved in {backup_root_for_dir(profile.path)}).",
+            f"Saved {len(changes)} file(s) for {profile.name} (backup in {abbreviate_home_path(backup_root_for_dir(profile.path))}).",
             6000,
         )
 
@@ -603,7 +673,7 @@ class MainWindow(QMainWindow):
         if not accepted or dialog.selected_snapshot is None:
             if dialog.last_created_snapshot is not None:
                 self._set_status(
-                    f"Backup created at {backup_dir / dialog.last_created_snapshot.timestamp}.",
+                    f"Backup created at {abbreviate_home_path(backup_dir / dialog.last_created_snapshot.timestamp)}.",
                     6000,
                 )
             return
@@ -709,9 +779,11 @@ class MainWindow(QMainWindow):
         else:
             a0.ignore()
 
-    def current_tab_widget(self) -> QTabWidget:
-        """Expose tab widget for automated UI smoke testing."""
-        return self._tabs
+    def sidebar(self) -> SidebarRail:
+        return self._sidebar
+
+    def navigate_to(self, section_id: str) -> None:
+        self._navigate_to(section_id)
 
     def about_tab(self) -> AboutConfigTab:
         return self._about_tab

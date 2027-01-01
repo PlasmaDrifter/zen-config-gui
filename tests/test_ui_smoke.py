@@ -141,7 +141,7 @@ def test_all_prefs_tab_truncates_huge_values_without_hanging(tmp_path: Path) -> 
     window.show()
     app.processEvents()
     about = window.about_tab()
-    about._tabs.setCurrentIndex(1)
+    about.set_section("all")
     app.processEvents()
 
     found_val = ""
@@ -174,7 +174,8 @@ def test_pending_changes_sync(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     app.processEvents()
 
     assert window.pending_tab().row_count() == 0
-    assert window.current_tab_widget().tabText(2) == "Pending Changes"
+    assert window.sidebar().pending_count() == 0
+    assert window.sidebar().nav_label("pending") == "Pending Changes"
 
     window.about_tab().set_pref_value("mousewheel.min_line_scroll_amount", 90)
     window.about_tab().reset_pref("zen.mediacontrols.enabled")
@@ -183,7 +184,8 @@ def test_pending_changes_sync(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     app.processEvents()
 
     assert window.pending_tab().row_count() >= 4
-    assert "Pending Changes (" in window.current_tab_widget().tabText(2)
+    assert window.sidebar().pending_count() >= 4
+    assert "Pending Changes (" in window.sidebar().nav_label("pending")
 
     rows = build_pending_rows(
         baseline_prefs={"a": 1},
@@ -235,4 +237,47 @@ def test_str_pref_dropdown_and_new_css_controls(
     assert '"alt"' in uj.after
     assert "blur(14px)" in css.after
     assert "height: 46px !important;" in css.after
+    window.close()
+
+
+def test_sidebar_navigation_quick_search_and_live_running_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ui.sidebar import NAV_SECTIONS
+    from ui.theme import build_stylesheet, make_mono_font
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *args, **kwargs: QMessageBox.StandardButton.Discard,
+    )
+
+    qss = build_stylesheet()
+    assert "check-dark.svg" in qss
+    assert make_mono_font(9.5).families()[0] == "JetBrains Mono"
+
+    zen_root = _build_fixture_root(tmp_path)
+    window = MainWindow(initial_zen_dir=zen_root, initial_profile_name="Main")
+    window.show()
+    app.processEvents()
+
+    for section in NAV_SECTIONS:
+        window.navigate_to(section.section_id)
+        assert window.sidebar().current_section() == section.section_id
+    app.processEvents()
+
+    window.navigate_to("layout")
+    window._quick_search.setText("mousewheel")
+    app.processEvents()
+    assert window.sidebar().current_section() == "all"
+    assert window.about_tab()._table.rowCount() >= 1
+
+    window.about_tab().reset_pref("zen.mediacontrols.enabled")
+    stopped_labels = {c.label for c in window._build_pending_changes(is_running=False)}
+    running_labels = {c.label for c in window._build_pending_changes(is_running=True)}
+    assert "prefs.js" in stopped_labels
+    assert "prefs.js" not in running_labels
+
     window.close()

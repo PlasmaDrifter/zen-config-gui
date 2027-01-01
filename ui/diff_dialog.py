@@ -71,8 +71,10 @@ class DiffPreviewDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.resize(860, 560)
+        self.resize(880, 580)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setSpacing(12)
 
         header = QLabel(f"{len(changes)} file(s) will be updated. A backup is saved automatically.")
         header.setTextFormat(Qt.TextFormat.PlainText)
@@ -80,16 +82,15 @@ class DiffPreviewDialog(QDialog):
         layout.addWidget(header)
 
         if warning_text:
+            warn_box = QFrame()
+            warn_box.setObjectName("BannerWarning")
+            warn_layout = QHBoxLayout(warn_box)
+            warn_layout.setContentsMargins(12, 8, 12, 8)
             warn = QLabel(warning_text)
             warn.setTextFormat(Qt.TextFormat.PlainText)
             warn.setWordWrap(True)
-            warn.setStyleSheet(
-                f"background-color: {THEME['amber_soft_bg']}; "
-                f"color: {THEME['amber_soft_fg']}; "
-                f"border: 1px solid {THEME['amber_soft_border']}; "
-                "border-radius: 6px; padding: 8px;"
-            )
-            layout.addWidget(warn)
+            warn_layout.addWidget(warn)
+            layout.addWidget(warn_box)
 
         self._highlighters: list[_DiffHighlighter] = []
         tabs = QTabWidget()
@@ -132,7 +133,7 @@ class BackupRestoreDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"Backups - {scope_label}")
-        self.resize(680, 440)
+        self.resize(700, 460)
         self._snapshots = list(snapshots)
         self._backup_dir = backup_dir
         self._on_create_backup = on_create_backup
@@ -141,6 +142,9 @@ class BackupRestoreDialog(QDialog):
         self.last_created_snapshot: BackupSnapshot | None = None
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setSpacing(12)
+
         intro = QLabel(
             f"Backups for {scope_label}. Select a snapshot to restore, or create a manual snapshot now. Current files are backed up again before restoring."
         )
@@ -151,14 +155,14 @@ class BackupRestoreDialog(QDialog):
 
         self._open_dir_btn: QPushButton | None = None
         if backup_dir is not None:
-            loc_card = QFrame()
-            loc_card.setObjectName("Card")
-            loc_layout = QHBoxLayout(loc_card)
-            loc_layout.setContentsMargins(10, 8, 10, 8)
+            loc_box = QFrame()
+            loc_box.setObjectName("ProfileBox")
+            loc_layout = QHBoxLayout(loc_box)
+            loc_layout.setContentsMargins(12, 10, 12, 10)
             loc_text_col = QVBoxLayout()
             loc_text_col.setSpacing(2)
-            loc_heading = QLabel("Backup folder location:")
-            loc_heading.setObjectName("MutedLabel")
+            loc_heading = QLabel("BACKUP LOCATION")
+            loc_heading.setObjectName("ProfileLabel")
             loc_text_col.addWidget(loc_heading)
             loc_path = QLabel(str(backup_dir))
             loc_path.setTextFormat(Qt.TextFormat.PlainText)
@@ -171,7 +175,7 @@ class BackupRestoreDialog(QDialog):
             self._open_dir_btn.setEnabled(backup_dir.is_dir())
             self._open_dir_btn.clicked.connect(self._open_backup_dir)
             loc_layout.addWidget(self._open_dir_btn)
-            layout.addWidget(loc_card)
+            layout.addWidget(loc_box)
 
         self._list = QListWidget()
         layout.addWidget(self._list, stretch=1)
@@ -258,10 +262,13 @@ class CopyProfileDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"Copy Settings from {source.name}")
-        self.resize(440, 230)
+        self.resize(460, 240)
         self._targets = list(targets)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setSpacing(12)
+
         info = QLabel(
             "Copy current managed preferences and/or userChrome.css rules to another profile."
         )
@@ -270,7 +277,7 @@ class CopyProfileDialog(QDialog):
         layout.addWidget(info)
 
         row = QHBoxLayout()
-        row.addWidget(QLabel("Target profile:"))
+        row.addWidget(QLabel("Target profile"))
         self._target_combo = QComboBox()
         for target in self._targets:
             state = "Running" if target.is_running else "Stopped"
