@@ -88,16 +88,16 @@ def make_mono_font(
 
 
 def fit_spinbox_width(spin: QSpinBox) -> int:
-    """Size a spinbox compactly to fit its widest possible value and suffix."""
+    """Size a spinbox snugly to fit its widest possible value and suffix."""
     lo_text = f"{spin.minimum()}{spin.suffix()}"
     hi_text = f"{spin.maximum()}{spin.suffix()}"
     widest = lo_text if len(lo_text) >= len(hi_text) else hi_text
     mono_px = make_mono_font()
-    mono_px.setPixelSize(15)
+    mono_px.setPixelSize(14)
     text_w = QFontMetrics(mono_px).horizontalAdvance(widest)
-    # 8px left pad + 22px right pad + 20px stepper area + borders/internal margin
-    width = max(84, text_w + 68)
-    spin.setFixedWidth(width)
+    # 6px left pad + 20px right pad + 18px stepper + borders/cursor margin
+    width = max(62, text_w + 52)
+    spin.setFixedSize(width, 28)
     return width
 
 
@@ -489,13 +489,13 @@ def build_stylesheet() -> str:
     }}
     QSpinBox {{
         font-family: {MONO_FONT_FAMILY};
-        padding: 4px 8px;
-        padding-right: 22px;
+        font-size: 14px;
+        padding: 2px 22px 2px 6px;
     }}
     QSpinBox::up-button {{
         subcontrol-origin: border;
         subcontrol-position: top right;
-        width: 20px;
+        width: 18px;
         border-left: 1px solid {t["border"]};
         border-top-right-radius: 5px;
         background-color: transparent;
@@ -503,7 +503,7 @@ def build_stylesheet() -> str:
     QSpinBox::down-button {{
         subcontrol-origin: border;
         subcontrol-position: bottom right;
-        width: 20px;
+        width: 18px;
         border-left: 1px solid {t["border"]};
         border-bottom-right-radius: 5px;
         background-color: transparent;
