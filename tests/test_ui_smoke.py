@@ -280,4 +280,16 @@ def test_sidebar_navigation_quick_search_and_live_running_guard(
     assert "prefs.js" in stopped_labels
     assert "prefs.js" not in running_labels
 
+    # Verify Copy button beside about:config key writes the exact key to clipboard
+    from PyQt6.QtWidgets import QPushButton
+
+    copy_buttons = [
+        b for b in window.about_tab().findChildren(QPushButton) if b.objectName() == "CopyKeyButton"
+    ]
+    assert len(copy_buttons) >= 40
+    copy_buttons[0].click()
+    cb = QApplication.clipboard()
+    assert cb is not None and "." in cb.text()
+    assert copy_buttons[0].text() == "Copied"
+
     window.close()

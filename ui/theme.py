@@ -73,7 +73,9 @@ MONO_FONT_FAMILIES: tuple[str, ...] = (
 )
 
 
-def make_mono_font(point_size: float = 9.5, *, weight: QFont.Weight = QFont.Weight.Normal) -> QFont:
+def make_mono_font(
+    point_size: float = 11.0, *, weight: QFont.Weight = QFont.Weight.Normal
+) -> QFont:
     """Create a monospace QFont preserving the full fallback chain."""
     font = QFont()
     font.setFamilies(list(MONO_FONT_FAMILIES))
@@ -100,7 +102,7 @@ def build_stylesheet() -> str:
     QWidget {{
         color: {t["text"]};
         font-family: {UI_FONT_FAMILY};
-        font-size: 14px;
+        font-size: 15px;
     }}
     QFrame#SidebarRail {{
         background-color: {t["rail"]};
@@ -114,7 +116,7 @@ def build_stylesheet() -> str:
     }}
     QLabel#BrandName {{
         color: {t["text_bright"]};
-        font-size: 15px;
+        font-size: 17px;
         font-weight: 600;
     }}
     QFrame#ProfileBox {{
@@ -124,13 +126,13 @@ def build_stylesheet() -> str:
     }}
     QLabel#ProfileLabel {{
         color: {t["text_muted"]};
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
         letter-spacing: 0.6px;
     }}
     QLabel#NavGroupLabel {{
         color: {t["text_dim"]};
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
         letter-spacing: 0.6px;
     }}
@@ -146,35 +148,35 @@ def build_stylesheet() -> str:
     }}
     QLabel#PageTitle {{
         color: {t["text_bright"]};
-        font-size: 24px;
+        font-size: 28px;
         font-weight: 600;
     }}
     QLabel#PageSubtitle {{
         color: {t["text_muted"]};
-        font-size: 13px;
+        font-size: 15px;
     }}
     QLabel#TitleLabel {{
         color: {t["text_bright"]};
-        font-size: 16px;
+        font-size: 18px;
         font-weight: 600;
     }}
     QLabel#MutedLabel {{
         color: {t["text_muted"]};
-        font-size: 13px;
+        font-size: 15px;
     }}
     QLabel#RowTitle {{
         color: {t["text_row_title"]};
-        font-size: 14px;
+        font-size: 16px;
         font-weight: 500;
     }}
     QLabel#RowDesc {{
         color: {t["text_dim"]};
-        font-size: 12px;
+        font-size: 14px;
     }}
     QLabel#KeyBadge {{
         color: {t["text_dim"]};
         font-family: {MONO_FONT_FAMILY};
-        font-size: 12px;
+        font-size: 14px;
     }}
     QFrame#SectionHeaderRow {{
         background-color: transparent;
@@ -183,7 +185,7 @@ def build_stylesheet() -> str:
     }}
     QLabel#SectionHeading {{
         color: {t["text_section"]};
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 600;
         letter-spacing: 0.6px;
     }}
@@ -228,7 +230,7 @@ def build_stylesheet() -> str:
         border: 1px solid {t["accent_soft_border"]};
         border-radius: 10px;
         padding: 2px 8px;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
     }}
     QLabel#PillStopped {{
@@ -237,7 +239,7 @@ def build_stylesheet() -> str:
         border: 1px solid {t["green_soft_border"]};
         border-radius: 10px;
         padding: 2px 8px;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
     }}
     QLabel#PillInfo {{
@@ -247,7 +249,7 @@ def build_stylesheet() -> str:
         border-radius: 4px;
         padding: 2px 8px;
         font-family: {MONO_FONT_FAMILY};
-        font-size: 11px;
+        font-size: 12px;
     }}
     QLabel#PillDrift {{
         background-color: {t["red_soft_bg"]};
@@ -256,7 +258,7 @@ def build_stylesheet() -> str:
         border-radius: 4px;
         padding: 2px 8px;
         font-family: {MONO_FONT_FAMILY};
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
     }}
     QLabel#ChipDefault {{
@@ -265,9 +267,9 @@ def build_stylesheet() -> str:
         border: 1px solid {t["border_strong"]};
         border-radius: 4px;
         padding: 3px 10px;
-        min-width: 68px;
+        min-width: 78px;
         font-family: {MONO_FONT_FAMILY};
-        font-size: 11px;
+        font-size: 12px;
     }}
     QLabel#ChipPrefs {{
         background-color: {t["blue_soft_bg"]};
@@ -275,9 +277,9 @@ def build_stylesheet() -> str:
         border: 1px solid {t["blue_soft_border"]};
         border-radius: 4px;
         padding: 3px 10px;
-        min-width: 68px;
+        min-width: 78px;
         font-family: {MONO_FONT_FAMILY};
-        font-size: 11px;
+        font-size: 12px;
     }}
     QLabel#ChipUser {{
         background-color: {t["accent"]};
@@ -285,9 +287,9 @@ def build_stylesheet() -> str:
         border: 1px solid {t["accent"]};
         border-radius: 4px;
         padding: 3px 10px;
-        min-width: 68px;
+        min-width: 78px;
         font-family: {MONO_FONT_FAMILY};
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
     }}
     QLabel#ChipUserPrefs {{
@@ -296,9 +298,9 @@ def build_stylesheet() -> str:
         border: 1px solid {t["accent"]};
         border-radius: 4px;
         padding: 3px 10px;
-        min-width: 68px;
+        min-width: 78px;
         font-family: {MONO_FONT_FAMILY};
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
     }}
     QLabel#ChipPending {{
@@ -307,9 +309,9 @@ def build_stylesheet() -> str:
         border: 1px solid {t["accent"]};
         border-radius: 4px;
         padding: 3px 10px;
-        min-width: 68px;
+        min-width: 78px;
         font-family: {MONO_FONT_FAMILY};
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
     }}
     QLabel#ChipDrift {{
@@ -318,18 +320,18 @@ def build_stylesheet() -> str:
         border: 1px solid {t["red_soft_border"]};
         border-radius: 4px;
         padding: 3px 10px;
-        min-width: 68px;
+        min-width: 78px;
         font-family: {MONO_FONT_FAMILY};
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
     }}
     QLabel#DirtyText {{
         color: {t["text"]};
-        font-size: 13px;
+        font-size: 15px;
     }}
     QLabel#DirtyTextClean {{
         color: {t["text_muted"]};
-        font-size: 13px;
+        font-size: 15px;
     }}
     QPushButton {{
         background-color: {t["surface_alt"]};
@@ -337,7 +339,7 @@ def build_stylesheet() -> str:
         border-radius: 6px;
         padding: 7px 14px;
         color: {t["text"]};
-        font-size: 13px;
+        font-size: 15px;
         font-weight: 500;
     }}
     QPushButton:hover {{
@@ -375,7 +377,7 @@ def build_stylesheet() -> str:
         border: 1px solid {t["border_strong"]};
         border-radius: 6px;
         padding: 6px 6px;
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 500;
         color: {t["text"]};
     }}
@@ -391,8 +393,25 @@ def build_stylesheet() -> str:
         border: 1px solid {t["border"]};
         border-radius: 5px;
         padding: 5px 8px;
-        font-size: 12px;
+        font-size: 13px;
         color: {t["text_muted"]};
+    }}
+    QPushButton#CopyKeyButton {{
+        background-color: transparent;
+        border: 1px solid {t["active_nav"]};
+        border-radius: 4px;
+        padding: 1px 8px;
+        font-size: 12px;
+        font-weight: 500;
+        color: {t["text_muted"]};
+    }}
+    QPushButton#CopyKeyButton:hover {{
+        background-color: {t["surface_alt"]};
+        border-color: {t["border_hover"]};
+        color: {t["text_bright"]};
+    }}
+    QPushButton#CopyKeyButton:pressed {{
+        background-color: {t["surface"]};
     }}
     QPushButton#ResetButton:hover {{
         background-color: {t["surface_alt"]};
@@ -433,7 +452,7 @@ def build_stylesheet() -> str:
         border-radius: 6px;
         padding: 7px 12px;
         color: {t["text"]};
-        font-size: 13px;
+        font-size: 15px;
     }}
     QLineEdit#QuickSearch:focus {{
         border-color: #667382;
@@ -444,7 +463,7 @@ def build_stylesheet() -> str:
         border-radius: 6px;
         padding: 6px 10px;
         color: {t["text_row_title"]};
-        font-size: 13px;
+        font-size: 15px;
     }}
     QComboBox {{
         padding-right: 26px;
@@ -518,7 +537,7 @@ def build_stylesheet() -> str:
         border-radius: 6px;
         color: {t["text"]};
         font-family: {MONO_FONT_FAMILY};
-        font-size: 13px;
+        font-size: 15px;
         selection-background-color: {t["accent_soft_bg"]};
         selection-color: {t["text_bright"]};
     }}
@@ -533,7 +552,7 @@ def build_stylesheet() -> str:
         border-bottom: 2px solid transparent;
         padding: 8px 16px;
         margin-right: 4px;
-        font-size: 13px;
+        font-size: 15px;
         font-weight: 500;
         color: {t["text_muted"]};
     }}
@@ -551,7 +570,7 @@ def build_stylesheet() -> str:
         border: none;
         border-top: 1px solid {t["active_nav"]};
         gridline-color: {t["hairline"]};
-        font-size: 13px;
+        font-size: 15px;
         selection-background-color: {t["active_nav"]};
         selection-color: {t["text_bright"]};
     }}
@@ -569,7 +588,7 @@ def build_stylesheet() -> str:
         border: none;
         border-bottom: 1px solid {t["active_nav"]};
         padding: 8px 8px;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 600;
         letter-spacing: 0.5px;
     }}
@@ -583,7 +602,7 @@ def build_stylesheet() -> str:
         border: 1px solid {t["border"]};
         border-radius: 6px;
         font-family: {MONO_FONT_FAMILY};
-        font-size: 13px;
+        font-size: 15px;
         outline: none;
     }}
     QListWidget::item {{
@@ -643,7 +662,7 @@ def build_stylesheet() -> str:
     QCheckBox {{
         spacing: 8px;
         color: {t["text"]};
-        font-size: 13px;
+        font-size: 15px;
     }}
     QCheckBox::indicator {{
         width: 16px;

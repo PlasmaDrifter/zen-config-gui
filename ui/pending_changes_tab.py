@@ -182,7 +182,7 @@ class PendingChangesTab(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._mono_font = make_mono_font(9.5)
+        self._mono_font = make_mono_font(11.0)
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -219,7 +219,7 @@ class PendingChangesTab(QWidget):
         vheader = self._table.verticalHeader()
         if vheader is not None:
             vheader.setVisible(False)
-            vheader.setDefaultSectionSize(36)
+            vheader.setDefaultSectionSize(42)
         header = self._table.horizontalHeader()
         if header is not None:
             header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
@@ -227,9 +227,9 @@ class PendingChangesTab(QWidget):
             header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
             header.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
             header.setSectionResizeMode(3, QHeaderView.ResizeMode.Interactive)
-            self._table.setColumnWidth(0, 195)
-            self._table.setColumnWidth(2, 220)
-            self._table.setColumnWidth(3, 220)
+            self._table.setColumnWidth(0, 240)
+            self._table.setColumnWidth(2, 230)
+            self._table.setColumnWidth(3, 230)
         layout.addWidget(self._table, stretch=1)
 
     def set_rows(self, rows: tuple[PendingRow, ...]) -> None:

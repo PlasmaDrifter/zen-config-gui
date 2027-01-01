@@ -210,7 +210,7 @@ class NavItemButton(QAbstractButton):
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setFixedHeight(27)
+        self.setFixedHeight(29)
         self._badge_count = 0
 
     def set_badge_count(self, count: int) -> None:
@@ -222,7 +222,7 @@ class NavItemButton(QAbstractButton):
         return self._badge_count
 
     def sizeHint(self) -> QSize:
-        return QSize(220, 27)
+        return QSize(224, 29)
 
     def paintEvent(self, a0: QPaintEvent | None) -> None:
         del a0
@@ -250,7 +250,7 @@ class NavItemButton(QAbstractButton):
             THEME["text_bright"] if checked else THEME["text"] if hovered else THEME["text_nav"]
         )
         font = QFont(self.font())
-        font.setPointSizeF(10.0)
+        font.setPointSizeF(11.0)
         font.setWeight(QFont.Weight.DemiBold if checked else QFont.Weight.Normal)
         painter.setFont(font)
         painter.setPen(text_color)
@@ -262,7 +262,7 @@ class NavItemButton(QAbstractButton):
         )
 
         if self._badge_count > 0:
-            mono = make_mono_font(9.0, weight=QFont.Weight.DemiBold)
+            mono = make_mono_font(10.5, weight=QFont.Weight.DemiBold)
             painter.setFont(mono)
             painter.setPen(QColor(THEME["accent"]))
             painter.drawText(
@@ -303,7 +303,7 @@ class SidebarRail(QFrame):
     def __init__(self, app_name: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("SidebarRail")
-        self.setFixedWidth(264)
+        self.setFixedWidth(276)
         self._nav_group = QButtonGroup(self)
         self._nav_group.setExclusive(True)
         self._nav_buttons: dict[str, NavItemButton] = {}

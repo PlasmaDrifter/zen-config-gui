@@ -59,8 +59,8 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
-        self.resize(1360, 860)
-        self.setMinimumSize(1100, 680)
+        self.resize(1400, 900)
+        self.setMinimumSize(1160, 720)
 
         self._zen_roots: list[Path] = list(discover_zen_roots())
         self._zen_root: Path | None = self._zen_roots[0] if self._zen_roots else None

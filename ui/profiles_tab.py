@@ -51,7 +51,7 @@ class ProfilesTab(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._doc: ProfilesIniDocument | None = None
-        self._mono_font = make_mono_font(9.5)
+        self._mono_font = make_mono_font(11.0)
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -84,7 +84,7 @@ class ProfilesTab(QWidget):
         vheader = self._table.verticalHeader()
         if vheader is not None:
             vheader.setVisible(False)
-            vheader.setDefaultSectionSize(38)
+            vheader.setDefaultSectionSize(44)
         header = self._table.horizontalHeader()
         if header is not None:
             header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)

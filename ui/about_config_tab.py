@@ -5,9 +5,10 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QFrame,
@@ -252,9 +253,22 @@ class AboutConfigTab(QWidget):
         name_lbl.setObjectName("RowTitle")
         info_col.addWidget(name_lbl)
 
+        key_row = QHBoxLayout()
+        key_row.setContentsMargins(0, 0, 0, 0)
+        key_row.setSpacing(8)
         key_lbl = QLabel(spec.key)
         key_lbl.setObjectName("KeyBadge")
-        info_col.addWidget(key_lbl)
+        key_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        key_lbl.setCursor(Qt.CursorShape.IBeamCursor)
+        key_row.addWidget(key_lbl)
+        copy_btn = QPushButton("Copy")
+        copy_btn.setObjectName("CopyKeyButton")
+        copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        copy_btn.setToolTip(f"Copy {spec.key} to clipboard")
+        copy_btn.clicked.connect(lambda _=False, k=spec.key, b=copy_btn: self._copy_pref_key(k, b))
+        key_row.addWidget(copy_btn)
+        key_row.addStretch(1)
+        info_col.addLayout(key_row)
 
         desc_text = spec.description
         if spec.inverted_bool_label:
@@ -266,7 +280,7 @@ class AboutConfigTab(QWidget):
         row.addLayout(info_col, stretch=1)
 
         chip_wrap = QWidget()
-        chip_wrap.setFixedWidth(154)
+        chip_wrap.setFixedWidth(174)
         chip_layout = QHBoxLayout(chip_wrap)
         chip_layout.setContentsMargins(0, 0, 0, 0)
         chip_layout.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
@@ -277,7 +291,7 @@ class AboutConfigTab(QWidget):
         row.addWidget(chip_wrap)
 
         ctrl_wrap = QWidget()
-        ctrl_wrap.setFixedWidth(174)
+        ctrl_wrap.setFixedWidth(196)
         ctrl_layout = QHBoxLayout(ctrl_wrap)
         ctrl_layout.setContentsMargins(0, 0, 0, 0)
 
@@ -320,7 +334,7 @@ class AboutConfigTab(QWidget):
 
         reset_btn = QPushButton("Reset")
         reset_btn.setObjectName("ResetButton")
-        reset_btn.setFixedWidth(68)
+        reset_btn.setFixedWidth(78)
         reset_btn.setToolTip("Remove override from user.js (and prefs.js if stopped and enabled)")
         reset_btn.clicked.connect(lambda _, k=spec.key: self.reset_pref(k))
         row.addWidget(reset_btn)
@@ -380,7 +394,7 @@ class AboutConfigTab(QWidget):
         vheader = self._table.verticalHeader()
         if vheader is not None:
             vheader.setVisible(False)
-            vheader.setDefaultSectionSize(34)
+            vheader.setDefaultSectionSize(40)
         self._table.cellDoubleClicked.connect(lambda *_: self._on_edit_selected())
         header = self._table.horizontalHeader()
         if header is not None:
@@ -392,8 +406,8 @@ class AboutConfigTab(QWidget):
             header.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
             header.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
             self._table.setColumnWidth(1, 260)
-            self._table.setColumnWidth(2, 72)
-            self._table.setColumnWidth(3, 185)
+            self._table.setColumnWidth(2, 76)
+            self._table.setColumnWidth(3, 225)
         layout.addWidget(self._table, stretch=1)
         return widget
 
@@ -675,7 +689,7 @@ class AboutConfigTab(QWidget):
             src_label = "drift (user.js != prefs.js)" if tip.startswith("drift") else label
             rows.append((key, raw_val_text, ptype, src_label, chip_name))
 
-        mono_font = make_mono_font(9.5)
+        mono_font = make_mono_font(11.0)
         self._count_label.setText(f"{len(rows)} entries")
         self._table.setUpdatesEnabled(False)
         self._table.blockSignals(True)
@@ -757,6 +771,21 @@ class AboutConfigTab(QWidget):
         res = dlg.result_pref()
         if res is not None:
             self.set_pref_value(res[0], res[1])
+
+    def _copy_pref_key(self, key: str, btn: QPushButton) -> None:
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(key)
+        btn.setText("Copied")
+        timer = QTimer(btn)
+        timer.setSingleShot(True)
+
+        def _reset() -> None:
+            btn.setText("Copy")
+            timer.deleteLater()
+
+        timer.timeout.connect(_reset)
+        timer.start(1400)
 
     def _on_remove_selected(self) -> None:
         key = self._selected_table_key()

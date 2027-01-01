@@ -22,11 +22,11 @@ class ToggleSwitch(QAbstractButton):
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setMinimumSize(78, 28)
+        self.setMinimumSize(86, 28)
         self.setMaximumHeight(28)
 
     def sizeHint(self) -> QSize:
-        return QSize(78, 28)
+        return QSize(86, 28)
 
     def paintEvent(self, a0: QPaintEvent | None) -> None:
         del a0
@@ -51,7 +51,7 @@ class ToggleSwitch(QAbstractButton):
             else THEME["text_disabled"]
         )
         font = QFont(self.font())
-        font.setPointSizeF(9.5)
+        font.setPointSizeF(11.0)
         font.setWeight(QFont.Weight.Medium if checked else QFont.Weight.Normal)
         painter.setFont(font)
         painter.setPen(text_color)

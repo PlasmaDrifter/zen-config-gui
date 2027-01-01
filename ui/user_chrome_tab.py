@@ -99,7 +99,7 @@ class UserChromeTab(QWidget):
         sw.toggled.connect(self._on_widget_change)
         return sw
 
-    def _spin(self, low: int, high: int, suffix: str, width: int = 96) -> QSpinBox:
+    def _spin(self, low: int, high: int, suffix: str, width: int = 116) -> QSpinBox:
         spin = QSpinBox()
         spin.setRange(low, high)
         spin.setSuffix(suffix)
@@ -109,7 +109,7 @@ class UserChromeTab(QWidget):
         return spin
 
     def _color_pair(
-        self, default: str = "", *, width: int = 164, allow_alpha: bool = True
+        self, default: str = "", *, width: int = 200, allow_alpha: bool = True
     ) -> tuple[QLineEdit, QPushButton]:
         edit = QLineEdit(default)
         edit.setFixedWidth(width)
@@ -179,7 +179,7 @@ class UserChromeTab(QWidget):
 
         self._tb_color_cb = self._toggle()
         self._tb_color_edit, self._tb_swatch = self._color_pair(
-            "#FFFF00", width=104, allow_alpha=False
+            "#FFFF00", width=116, allow_alpha=False
         )
         vbox.addWidget(
             self._row(
@@ -219,7 +219,7 @@ class UserChromeTab(QWidget):
 
         self._essentials_cb = self._toggle()
         self._essentials_target = QComboBox()
-        self._essentials_target.setFixedWidth(134)
+        self._essentials_target.setFixedWidth(150)
         self._essentials_target.addItem("All essentials", None)
         for idx in range(1, 13):
             self._essentials_target.addItem(f"Tab #{idx}", idx)
@@ -303,8 +303,8 @@ class UserChromeTab(QWidget):
             )
         )
         self._urlbar_blur_cb = self._toggle()
-        self._urlbar_blur_spin = self._spin(0, 40, " px", width=88)
-        self._urlbar_bright_spin = self._spin(20, 100, " %", width=88)
+        self._urlbar_blur_spin = self._spin(0, 40, " px", width=106)
+        self._urlbar_bright_spin = self._spin(20, 100, " %", width=106)
         vbox.addWidget(
             self._row(
                 "Floating URL bar backdrop blur & brightness",
@@ -391,7 +391,7 @@ class UserChromeTab(QWidget):
             sub.addWidget(self._row(title, meta, sw, indent=24))
 
         self._lib_side_combo = QComboBox()
-        self._lib_side_combo.setFixedWidth(180)
+        self._lib_side_combo.setFixedWidth(196)
         self._lib_side_combo.addItem("Left (order: -1)", "left")
         self._lib_side_combo.addItem("Right (order: 1)", "right")
         self._lib_side_combo.currentIndexChanged.connect(self._on_widget_change)
@@ -405,7 +405,7 @@ class UserChromeTab(QWidget):
         )
 
         self._lib_tabs_combo = QComboBox()
-        self._lib_tabs_combo.setFixedWidth(210)
+        self._lib_tabs_combo.setFixedWidth(250)
         self._lib_tabs_combo.addItem("Downloads & History only", "downloads_history")
         self._lib_tabs_combo.addItem("All tabs", "all")
         self._lib_tabs_combo.currentIndexChanged.connect(self._on_widget_change)
