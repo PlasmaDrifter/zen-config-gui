@@ -256,7 +256,7 @@ class NavItemButton(QAbstractButton):
         painter.setPen(text_color)
         right_reserve = 36.0 if self._badge_count > 0 else 22.0
         painter.drawText(
-            QRectF(10.0, 0.0, float(self.width()) - 10.0 - right_reserve, float(self.height())),
+            QRectF(14.0, 0.0, float(self.width()) - 14.0 - right_reserve, float(self.height())),
             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
             self.text(),
         )
@@ -385,15 +385,21 @@ class SidebarRail(QFrame):
         nav_container = QWidget()
         nav_layout = QVBoxLayout(nav_container)
         nav_layout.setContentsMargins(0, 0, 0, 0)
-        nav_layout.setSpacing(8)
+        nav_layout.setSpacing(12)
 
-        for group_name in _GROUP_ORDER:
+        for group_idx, group_name in enumerate(_GROUP_ORDER):
             group_box = QVBoxLayout()
-            group_box.setSpacing(1)
+            group_box.setSpacing(2)
+            head_frame = QFrame()
+            head_frame.setObjectName("NavGroupHeader")
+            head_row = QHBoxLayout(head_frame)
+            top_pad = 2 if group_idx == 0 else 6
+            head_row.setContentsMargins(6, top_pad, 6, 4)
             head = QLabel(group_name.upper())
             head.setObjectName("NavGroupLabel")
-            head.setContentsMargins(10, 2, 10, 2)
-            group_box.addWidget(head)
+            head_row.addWidget(head)
+            head_row.addStretch(1)
+            group_box.addWidget(head_frame)
             for section in NAV_SECTIONS:
                 if section.group != group_name:
                     continue

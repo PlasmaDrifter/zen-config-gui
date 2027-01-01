@@ -130,11 +130,16 @@ def build_stylesheet() -> str:
         font-weight: 600;
         letter-spacing: 0.6px;
     }}
+    QFrame#NavGroupHeader {{
+        background-color: transparent;
+        border: none;
+        border-bottom: 1px solid #2e353f;
+    }}
     QLabel#NavGroupLabel {{
-        color: {t["text_dim"]};
+        color: {t["blue_soft_fg"]};
         font-size: 12px;
-        font-weight: 600;
-        letter-spacing: 0.6px;
+        font-weight: 700;
+        letter-spacing: 1.0px;
     }}
     QFrame#RailFoot {{
         background-color: transparent;
@@ -181,13 +186,13 @@ def build_stylesheet() -> str:
     QFrame#SectionHeaderRow {{
         background-color: transparent;
         border: none;
-        border-bottom: 1px solid {t["hairline_section"]};
+        border-bottom: 1px solid #2e353f;
     }}
     QLabel#SectionHeading {{
-        color: {t["text_section"]};
+        color: {t["blue_soft_fg"]};
         font-size: 13px;
-        font-weight: 600;
-        letter-spacing: 0.6px;
+        font-weight: 700;
+        letter-spacing: 0.9px;
     }}
     QFrame#SettingRow {{
         background-color: transparent;
