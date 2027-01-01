@@ -300,9 +300,9 @@ def build_stylesheet() -> str:
         font-weight: 600;
     }}
     QLabel#ChipUserPrefs {{
-        background-color: #202730;
-        color: {t["text_bright"]};
-        border: 1px solid #4d5d70;
+        background-color: {t["accent"]};
+        color: {t["accent_ink"]};
+        border: 1px solid {t["accent"]};
         border-radius: 4px;
         padding: 3px 10px;
         min-width: 78px;

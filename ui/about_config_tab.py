@@ -63,7 +63,7 @@ def _split_label_unit(label: str) -> tuple[str, str]:
 
 _SOURCE_TEXT_COLORS: dict[str, str] = {
     "ChipUser": THEME["accent"],
-    "ChipUserPrefs": THEME["accent_soft_fg"],
+    "ChipUserPrefs": THEME["accent"],
     "ChipPrefs": THEME["blue_soft_fg"],
     "ChipPending": THEME["amber_soft_fg"],
     "ChipDrift": THEME["red_soft_fg"],
