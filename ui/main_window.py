@@ -43,7 +43,7 @@ from ui.raw_editor_tab import RawEditorTab
 from ui.user_chrome_tab import UserChromeTab
 
 APP_NAME = "Zen Config GUI"
-APP_VERSION = "v0.1.0"
+APP_VERSION = "v0.1.1"
 
 
 class MainWindow(QMainWindow):

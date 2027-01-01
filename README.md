@@ -9,7 +9,7 @@ A PyQt6 desktop application for inspecting and editing Zen Browser `about:config
   - Writes durable overrides to `user.js` (safe even while Zen is running; takes effect after restart).
   - Never modifies `prefs.js` while a profile is running. When stopped, optionally removes reset keys from `prefs.js` so resets cleanly revert to Zen defaults.
   - Detects and deduplicates repeated `user_pref(...)` lines in `user.js` while preserving unmanaged comments and entries.
-  - Includes categorized controls for Stylesheets, Scrolling, Media & Icons, Layout & Borders, Compact Mode, and Memory & Cache (with one-click preset), plus a searchable All Preferences / Custom editor.
+  - Includes categorized controls for Stylesheets, Scrolling (including smooth scroll & `msdPhysics`), Tabs & Folders, URL Bar, Media & Icons, Layout & Borders (including `border-radius`, custom gradient colors, grey-out inactive windows, and `zen.themes.disable-all`), Compact Mode, Glance, Transparency & Performance, Animations & Misc, and Memory & Cache (with one-click preset), plus a searchable All Preferences / Custom editor.
 - **Guided `userChrome.css` editing with safe rule adoption**:
   - Toolbar button color (`#RRGGBB` + optional `toolbar button` selector).
   - Settings dropdown icon picker generating properly escaped `url(file://...)` values (with Copy URL for Zen Mods and optional direct `#PanelUI-menu-button` CSS rule).
@@ -17,6 +17,7 @@ A PyQt6 desktop application for inspecting and editing Zen Browser `about:config
   - Top toolbar and window controls vertical offsets (`px`), essentials tab icon stack size, and compact tab strip vertical offset (`--zen-tabs-top-offset`).
   - Library hover download popup toggle and compact horizontal `#zen-library-panel` controls (header, close button side `order: -1` / `order: 1`, donate button, visible tabs, labels, sprite size, `--fill` / `--stroke`).
   - Extra hide toggles: Space/workspace indicator, New Tab (`+`) button, workspace switcher, sidebar media player, and sleeping tab icon.
+  - Community URL Bar & Tabs card: hide container indicators, floating URL bar background blur (`px` + brightness `%`), solid URL bar background, hide tab mute/audio overlay, custom tab row height (`px`), and active Essentials highlight color (`RGBA`).
   - Automatically adopts existing unmarked rules into managed blocks without duplication while preserving unrelated custom CSS.
 - **Pending Changes**: Live tab listing every staged `old -> new` edit across `about:config` and `userChrome.css` before saving.
 - **Raw editors & diff confirmation**: Syntax-highlighted `user.js` and `chrome/userChrome.css` tabs, unified diff preview before every write, manual **Create Backup Now** plus automatic timestamped backups under `$XDG_DATA_HOME/zen-config-gui/backups/` (shown in the Backups dialog with an Open Folder button), atomic writes, and one-click restore.
